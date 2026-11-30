@@ -1,7 +1,10 @@
 package app.organicmaps.sdk.car.renderer;
 
 import android.graphics.Rect;
+import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
+import android.os.Build;
+import android.view.Surface;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.car.app.CarContext;
@@ -10,7 +13,6 @@ import androidx.core.content.ContextCompat;
 import androidx.lifecycle.LifecycleOwner;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.MapRenderingListener;
-import app.organicmaps.sdk.display.DisplayManager;
 import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.util.log.Logger;
 import java.util.Objects;
@@ -21,6 +23,12 @@ final class SurfaceCallback extends SurfaceCallbackBase
 
   private static final String VIRTUAL_DISPLAY_NAME = "OM_Android_Auto_Display";
 
+  private static final int VIRTUAL_DISPLAY_FLAGS =
+      DisplayManager.VIRTUAL_DISPLAY_FLAG_PRESENTATION | DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY;
+
+  @NonNull
+  private final app.organicmaps.sdk.display.DisplayManager mDisplayManager;
+
   @NonNull
   private final LifecycleOwner mLifecycleOwner;
 
@@ -29,9 +37,6 @@ final class SurfaceCallback extends SurfaceCallbackBase
 
   @NonNull
   private final MapRenderingListener mMapRenderingListener;
-
-  @NonNull
-  private final DisplayManager mDisplayManager;
 
   @Nullable
   private VirtualDisplay mVirtualDisplay;
@@ -49,7 +54,7 @@ final class SurfaceCallback extends SurfaceCallbackBase
 
   public SurfaceCallback(@NonNull CarContext carContext, @NonNull LifecycleOwner lifecycleOwner,
                          @NonNull LocationHelper locationHelper, @NonNull MapRenderingListener mapRenderingListener,
-                         @NonNull DisplayManager displayManager)
+                         @NonNull app.organicmaps.sdk.display.DisplayManager displayManager)
   {
     super(carContext);
     mLifecycleOwner = lifecycleOwner;
@@ -61,21 +66,24 @@ final class SurfaceCallback extends SurfaceCallbackBase
   @Override
   public void onSurfaceAvailable(@NonNull SurfaceContainer surfaceContainer)
   {
-    Logger.d(TAG, "Surface available " + surfaceContainer);
+    final CarSurfaceBudget.Fit fit =
+        CarSurfaceBudget.fit(surfaceContainer.getWidth(), surfaceContainer.getHeight(), surfaceContainer.getDpi());
+    setInputScale(fit.inputScale);
+    limitFrameRate(surfaceContainer.getSurface());
+    Logger.d(TAG, "Surface available " + surfaceContainer + " rendering " + fit.width + "x" + fit.height + " @ "
+                      + fit.dpi + " dpi, input scale " + fit.inputScale);
 
     if (mVirtualDisplay == null)
     {
-      final android.hardware.display.DisplayManager displayManager =
-          ContextCompat.getSystemService(mCarContext, android.hardware.display.DisplayManager.class);
-      mVirtualDisplay =
-          Objects.requireNonNull(displayManager)
-              .createVirtualDisplay(VIRTUAL_DISPLAY_NAME, surfaceContainer.getWidth(), surfaceContainer.getHeight(),
-                                    surfaceContainer.getDpi(), surfaceContainer.getSurface(), 0);
+      final DisplayManager displayManager = ContextCompat.getSystemService(mCarContext, DisplayManager.class);
+      mVirtualDisplay = Objects.requireNonNull(displayManager)
+                            .createVirtualDisplay(VIRTUAL_DISPLAY_NAME, fit.width, fit.height, fit.dpi,
+                                                  surfaceContainer.getSurface(), VIRTUAL_DISPLAY_FLAGS);
     }
     else
     {
       mVirtualDisplay.setSurface(surfaceContainer.getSurface());
-      mVirtualDisplay.resize(surfaceContainer.getWidth(), surfaceContainer.getHeight(), surfaceContainer.getDpi());
+      mVirtualDisplay.resize(fit.width, fit.height, fit.dpi);
     }
 
     if (mPresentation == null)
@@ -86,9 +94,23 @@ final class SurfaceCallback extends SurfaceCallbackBase
   @Override
   public void onVisibleAreaChanged(@NonNull Rect visibleArea)
   {
-    super.onVisibleAreaChanged(visibleArea);
+    final Rect renderArea = scaleToRender(visibleArea);
+    super.onVisibleAreaChanged(renderArea);
     if (mPresentation != null)
-      mPresentation.setVisibleArea(visibleArea);
+      mPresentation.setVisibleArea(renderArea);
+  }
+
+  @Override
+  public void onStableAreaChanged(@NonNull Rect stableArea)
+  {
+    super.onStableAreaChanged(scaleToRender(stableArea));
+  }
+
+  private static void limitFrameRate(@Nullable Surface surface)
+  {
+    if (surface == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+      return;
+    surface.setFrameRate(CarSurfaceBudget.FRAME_RATE_HZ, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
   }
 
   @Override

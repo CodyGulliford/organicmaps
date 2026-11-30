@@ -477,4 +477,8 @@ private:
   bool m_isTeardowned;
 #endif
 };
+
+/// Extra render-loop cap in seconds. Zero leaves the existing route-following cap only.
+/// Used while the Android Auto surface is attached so the car encoder is not fed full-rate frames.
+void SetFrameBudgetSeconds(double secondsPerFrame);
 }  // namespace df

@@ -42,6 +42,8 @@ public:
 
   void SetAutoPerspective(bool enable);
   void Enable3dMode();
+  /// Tilt used when the current zoom is too wide for the automatic navigation angle.
+  void EnableFixedPerspective();
   void SetRotationIn3dMode(double rotationAngle);
   void Disable3dMode();
 

@@ -3,9 +3,11 @@ package app.organicmaps.sdk.car.renderer;
 import android.app.Presentation;
 import android.content.Context;
 import android.graphics.Rect;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Display;
 import android.view.Gravity;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.widget.FrameLayout;
 import androidx.annotation.NonNull;
@@ -78,6 +80,7 @@ final class CarPresentation extends Presentation
       @Override
       public void surfaceCreated(@NonNull SurfaceHolder holder)
       {
+        limitFrameRate(holder.getSurface());
         mMapController.updateMyPositionRoutingOffset(0);
       }
 
@@ -145,6 +148,13 @@ final class CarPresentation extends Presentation
     layoutParams.topMargin = mVisibleArea.top;
     layoutParams.gravity = Gravity.NO_GRAVITY;
     mVisibleAreaContainer.setLayoutParams(layoutParams);
+  }
+
+  private static void limitFrameRate(@NonNull Surface surface)
+  {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+      return;
+    surface.setFrameRate(CarSurfaceBudget.FRAME_RATE_HZ, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
   }
 
   void destroy()

@@ -56,7 +56,11 @@ public class SearchOnMapScreen extends BaseMapScreen implements SearchListener
   protected Template onGetTemplateImpl()
   {
     final MapWithContentTemplate.Builder builder = new MapWithContentTemplate.Builder();
-    builder.setMapController(UiHelpers.createMapController(getCarContext(), getSurfaceRenderer(), getLocationHelper()));
+    builder.setMapController(UiHelpers.createMapController(getCarContext(), getSurfaceRenderer(), getLocationHelper(),
+                                                           true, this::invalidate));
+    builder.setActionStrip(new androidx.car.app.model.ActionStrip.Builder()
+                               .addAction(UiHelpers.createLocationAction(getCarContext(), getLocationHelper()))
+                               .build());
     builder.setContentTemplate(createResultsListTemplate());
     return builder.build();
   }

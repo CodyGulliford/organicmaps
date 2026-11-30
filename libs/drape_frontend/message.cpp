@@ -61,6 +61,7 @@ std::string_view DebugPrint(Message::Type msgType)
   case Message::Type::SetMapLangIndex: return "SetMapLangIndex";
   case Message::Type::SetTerrainLight: return "SetTerrainLight";
   case Message::Type::EnablePerspective: return "EnablePerspective";
+  case Message::Type::SetAutoPerspective: return "SetAutoPerspective";
   case Message::Type::FlushCirclesPack: return "FlushCirclesPack";
   case Message::Type::CacheCirclesPack: return "CacheCirclesPack";
   case Message::Type::UpdateGpsTrackPoints: return "UpdateGpsTrackPoints";

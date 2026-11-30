@@ -7,6 +7,8 @@
 #include "geometry/angles.hpp"
 #include "geometry/point2d.hpp"
 
+#include "base/math.hpp"
+
 namespace df
 {
 double const kDefault3dScale = 1.0;
@@ -289,6 +291,16 @@ void Navigator::Enable3dMode()
   double const angle = m_Screen.CalculateAutoPerspectiveAngle(m_Screen.GetScale());
   if (angle > 0)
     m_Screen.ApplyPerspective(angle, angle, m_Screen.GetAngleFOV());
+}
+
+void Navigator::EnableFixedPerspective()
+{
+  if (m_Screen.isPerspective())
+    return;
+  // ~26 degrees. Wide zooms have a zero automatic angle, so the 3D toggle would otherwise
+  // look like a no-op until the user zoomed in to street level.
+  double constexpr kAngle = math::DegToRad(26.0);
+  m_Screen.ApplyPerspective(kAngle, kAngle, m_Screen.GetAngleFOV());
 }
 
 void Navigator::SetRotationIn3dMode(double rotationAngle)

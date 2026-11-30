@@ -12,6 +12,7 @@ import androidx.annotation.Nullable;
 import androidx.car.app.CarContext;
 import androidx.car.app.CarToast;
 import androidx.car.app.model.Action;
+import androidx.car.app.model.ActionStrip;
 import androidx.car.app.model.CarIcon;
 import androidx.car.app.model.DistanceSpan;
 import androidx.car.app.model.DurationSpan;
@@ -59,6 +60,9 @@ public class PlaceScreen extends BaseMapScreen implements OnBackPressedCallback.
 
   private final boolean mIsDebug;
 
+  /** True after the driver taps Route. A map tap only opens this screen. */
+  private boolean mRouteRequested;
+
   private PlaceScreen(@NonNull Builder builder)
   {
     super(builder.mCarContext, builder.mOrganicMapsContext, builder.mSurfaceRenderer);
@@ -73,8 +77,9 @@ public class PlaceScreen extends BaseMapScreen implements OnBackPressedCallback.
   protected Template onGetTemplateImpl()
   {
     final MapWithContentTemplate.Builder builder = new MapWithContentTemplate.Builder();
-    builder.setMapController(UiHelpers.createMapController(getCarContext(), getSurfaceRenderer(), getLocationHelper()));
-    builder.setActionStrip(UiHelpers.createSettingsActionStrip(this, getSurfaceRenderer()));
+    builder.setMapController(UiHelpers.createMapController(getCarContext(), getSurfaceRenderer(), getLocationHelper(),
+                                                           true, this::invalidate));
+    builder.setActionStrip(createActionStrip());
     builder.setContentTemplate(createPaneTemplate());
     return builder.build();
   }
@@ -95,27 +100,9 @@ public class PlaceScreen extends BaseMapScreen implements OnBackPressedCallback.
     }
 
     mRoutingController.attach(this);
+    // Restoring a route the driver already asked for. A newly selected place waits for Route.
     if (mMapObject == null)
       mRoutingController.restoreRoute();
-    else
-    {
-      final boolean isPlanningMode = mRoutingController.isPlanning();
-      final boolean hasIncorrectEndPoint =
-          isPlanningMode && (!MapObject.same(mMapObject, mRoutingController.getEndPoint()));
-      final boolean hasIncorrectRouterType = mRoutingController.getLastRouterType() != ROUTER;
-      if (hasIncorrectRouterType)
-      {
-        mRoutingController.setRouterType(ROUTER);
-        if (isPlanningMode)
-          mRoutingController.rebuildLastRoute();
-        else
-          mRoutingController.prepare(getLocationHelper().getMyPosition(), mMapObject);
-      }
-      else if (hasIncorrectEndPoint || !isPlanningMode)
-      {
-        mRoutingController.prepare(getLocationHelper().getMyPosition(), mMapObject);
-      }
-    }
   }
 
   @Override
@@ -164,14 +151,14 @@ public class PlaceScreen extends BaseMapScreen implements OnBackPressedCallback.
     final Pane.Builder builder = new Pane.Builder();
     final RoutingInfo routingInfo = Framework.nativeGetRouteFollowingInfo();
 
-    if (routingInfo == null && !mRoutingController.isErrorEncountered())
+    if (isRouteForThisPlace() && routingInfo == null && !mRoutingController.isErrorEncountered())
     {
       builder.setLoading(true);
       return builder.build();
     }
 
     builder.addRow(getPlaceDescription());
-    if (routingInfo != null)
+    if (routingInfo != null && isRouteForThisPlace())
       builder.addRow(getPlaceRouteInfo(routingInfo));
 
     final Row placeOpeningHours =
@@ -235,8 +222,16 @@ public class PlaceScreen extends BaseMapScreen implements OnBackPressedCallback.
       builder.addAction(openDialBuilder.build());
     }
 
-    if (!mRoutingController.isBuilt())
+    if (!(isRouteForThisPlace() && mRoutingController.isBuilt()))
+    {
+      final Action.Builder routeBuilder = new Action.Builder();
+      routeBuilder.setTitle(getCarContext().getString(R.string.aa_route));
+      routeBuilder.setIcon(
+          new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), R.drawable.ic_follow)).build());
+      routeBuilder.setOnClickListener(this::requestRoute);
+      builder.addAction(routeBuilder.build());
       return;
+    }
 
     final Action.Builder startRouteBuilder = new Action.Builder();
     startRouteBuilder.setBackgroundColor(Colors.START_NAVIGATION);
@@ -253,6 +248,39 @@ public class PlaceScreen extends BaseMapScreen implements OnBackPressedCallback.
     });
 
     builder.addAction(startRouteBuilder.build());
+  }
+
+  @NonNull
+  private ActionStrip createActionStrip()
+  {
+    final ActionStrip.Builder builder = new ActionStrip.Builder();
+    builder.addAction(UiHelpers.createLocationAction(getCarContext(), getLocationHelper()));
+    builder.addAction(UiHelpers.createTrackRecordingAction(getCarContext(), this::invalidate));
+    builder.addAction(UiHelpers.createSettingsAction(this, getSurfaceRenderer()));
+    return builder.build();
+  }
+
+  private boolean isRouteForThisPlace()
+  {
+    if (mRouteRequested)
+      return true;
+    if (mMapObject == null)
+      return mRoutingController.isPlanning() || mRoutingController.isNavigating();
+    if (!mRoutingController.isPlanning() && !mRoutingController.isBuilt())
+      return false;
+    final MapObject end = mRoutingController.getEndPoint();
+    return end != null && MapObject.same(mMapObject, end);
+  }
+
+  private void requestRoute()
+  {
+    if (mMapObject == null || mRoutingController.isFollowingTrack())
+      return;
+    mRouteRequested = true;
+    if (mRoutingController.getLastRouterType() != ROUTER)
+      mRoutingController.setRouterType(ROUTER);
+    mRoutingController.prepare(getLocationHelper().getMyPosition(), mMapObject);
+    invalidate();
   }
 
   @NonNull

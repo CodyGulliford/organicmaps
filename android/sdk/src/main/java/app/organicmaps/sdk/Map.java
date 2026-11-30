@@ -86,6 +86,9 @@ public final class Map
 
   private static int sCurrentDpi = 0;
 
+  /** Car surfaces are encoded for Android Auto. 20 fps keeps pan and follow responsive without flooding the encoder. */
+  private static final double CAR_FRAME_BUDGET_SEC = 1.0 / 20.0;
+
   /**
    * Creates a low-level surface controller for the given display type.
    * @param mapType target display; bind location and lifecycle callbacks before creating its surface
@@ -171,6 +174,8 @@ public final class Map
   public void onSurfaceCreated(final Context context, final Surface surface, Rect surfaceFrame, int surfaceDpi)
   {
     Assert.debug(mLocationHelper != null, "LocationHelper must be initialized before calling onSurfaceCreated");
+
+    nativeSetFrameBudget(mDisplayType == DisplayType.Car ? CAR_FRAME_BUDGET_SEC : 0.0);
 
     Logger.d(TAG, "mSurfaceCreated = " + mSurfaceCreated);
     if (nativeIsEngineCreated())
@@ -444,6 +449,8 @@ public final class Map
   private static native boolean nativeIsEngineCreated();
 
   private static native void nativeUpdateEngineDpi(int dpi);
+
+  private static native void nativeSetFrameBudget(double secondsPerFrame);
 
   private static native void nativeSetRenderingInitializationFinishedListener(@Nullable MapRenderingListener listener);
 

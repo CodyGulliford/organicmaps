@@ -39,6 +39,11 @@ JNIEXPORT void Java_app_organicmaps_sdk_Map_nativeUpdateEngineDpi(JNIEnv *, jcla
   return g_framework->UpdateDpi(dpi);
 }
 
+JNIEXPORT void Java_app_organicmaps_sdk_Map_nativeSetFrameBudget(JNIEnv *, jclass, jdouble secondsPerFrame)
+{
+  g_framework->SetFrameBudget(secondsPerFrame);
+}
+
 JNIEXPORT void Java_app_organicmaps_sdk_Map_nativeExecuteMapApiRequest(JNIEnv * env, jclass)
 {
   return g_framework->ExecuteMapApiRequest();

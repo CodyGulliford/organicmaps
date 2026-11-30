@@ -2,6 +2,7 @@ package app.organicmaps.car.screens;
 
 import androidx.annotation.NonNull;
 import androidx.car.app.CarContext;
+import androidx.car.app.constraints.ConstraintManager;
 import androidx.car.app.model.Action;
 import androidx.car.app.model.ActionStrip;
 import androidx.car.app.model.CarIcon;
@@ -38,7 +39,8 @@ public class MapScreen extends BaseMapScreen
     SuggestionsHelpers.updateSuggestions(getCarContext());
 
     final MapWithContentTemplate.Builder builder = new MapWithContentTemplate.Builder();
-    builder.setMapController(UiHelpers.createMapController(getCarContext(), getSurfaceRenderer(), getLocationHelper()));
+    builder.setMapController(UiHelpers.createMapController(getCarContext(), getSurfaceRenderer(), getLocationHelper(),
+                                                           true, this::invalidate));
     builder.setActionStrip(createActionStrip());
     builder.setContentTemplate(createGridTemplate());
     return builder.build();
@@ -64,6 +66,8 @@ public class MapScreen extends BaseMapScreen
                                                       getCarContext(), getOrganicMapsContext(), getSurfaceRenderer())));
 
     final ActionStrip.Builder builder = new ActionStrip.Builder();
+    builder.addAction(UiHelpers.createLocationAction(getCarContext(), getLocationHelper()));
+    builder.addAction(UiHelpers.createTrackRecordingAction(getCarContext(), this::invalidate));
     builder.addAction(freeDriveScreenBuilder.build());
     return builder.build();
   }
@@ -77,6 +81,12 @@ public class MapScreen extends BaseMapScreen
     itemsBuilder.addItem(createSearchItem());
     itemsBuilder.addItem(createCategoriesItem());
     itemsBuilder.addItem(createBookmarksItem());
+    // The action strip always has the record control. The grid title is the explicit label,
+    // dropped only if this host's grid is already full.
+    final int gridLimit = getCarContext().getCarService(ConstraintManager.class)
+                              .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_GRID);
+    if (gridLimit > 4)
+      itemsBuilder.addItem(createTrackRecordingItem());
     itemsBuilder.addItem(createSettingsItem());
 
     builder.setHeader(createHeader());
@@ -133,6 +143,22 @@ public class MapScreen extends BaseMapScreen
     builder.setImage(iconSettings);
     builder.setTitle(getCarContext().getString(R.string.settings));
     builder.setOnClickListener(this::openSettings);
+    return builder.build();
+  }
+
+  @NonNull
+  private Item createTrackRecordingItem()
+  {
+    final boolean recording = app.organicmaps.sdk.location.TrackRecordingHost.isRecording();
+    final CarIcon.Builder icon =
+        new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), R.drawable.ic_track_record));
+    if (recording)
+      icon.setTint(androidx.car.app.model.CarColor.RED);
+
+    final GridItem.Builder builder = new GridItem.Builder();
+    builder.setImage(icon.build());
+    builder.setTitle(getCarContext().getString(recording ? R.string.aa_stop_track : R.string.aa_record_track));
+    builder.setOnClickListener(() -> UiHelpers.toggleTrackRecording(getCarContext(), this::invalidate));
     return builder.build();
   }
 

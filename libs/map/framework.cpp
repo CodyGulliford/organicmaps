@@ -3161,6 +3161,12 @@ void Framework::ApplyMapLanguageCode(std::string const & langCode)
   m_drapeEngine->SetMapLangIndex(langIndex);
 }
 
+void Framework::SetAutoPerspective(bool enabled)
+{
+  if (m_drapeEngine != nullptr)
+    m_drapeEngine->SetAutoPerspective(enabled);
+}
+
 void Framework::Allow3dMode(bool allow3d, bool allow3dBuildings)
 {
   if (m_drapeEngine == nullptr)

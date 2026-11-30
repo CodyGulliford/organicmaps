@@ -20,6 +20,7 @@
 #include "storage/storage_defines.hpp"
 #include "storage/storage_helpers.hpp"
 
+#include "drape_frontend/frontend_renderer.hpp"
 #include "drape_frontend/user_event_stream.hpp"
 #include "drape_frontend/visual_params.hpp"
 
@@ -448,6 +449,16 @@ void Framework::Save3dMode(bool allow3d, bool allow3dBuildings)
 void Framework::Set3dMode(bool allow3d, bool allow3dBuildings)
 {
   m_work.Allow3dMode(allow3d, allow3dBuildings);
+}
+
+void Framework::SetAutoPerspective(bool enabled)
+{
+  m_work.SetAutoPerspective(enabled);
+}
+
+void Framework::SetFrameBudget(double secondsPerFrame)
+{
+  df::SetFrameBudgetSeconds(secondsPerFrame);
 }
 
 void Framework::Get3dMode(bool & allow3d, bool & allow3dBuildings)
@@ -1621,6 +1632,11 @@ JNIEXPORT jlong Java_app_organicmaps_sdk_Framework_nativeGetSunsetTime(JNIEnv * 
                                                                        jdouble lat, jdouble lon)
 {
   return static_cast<jlong>(GetSunsetTime(static_cast<time_t>(utcTimeSeconds), lat, lon));
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetAutoPerspective(JNIEnv *, jclass, jboolean enabled)
+{
+  g_framework->SetAutoPerspective(static_cast<bool>(enabled));
 }
 
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSet3dMode(JNIEnv * env, jclass, jboolean allow,

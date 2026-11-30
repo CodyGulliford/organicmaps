@@ -32,6 +32,7 @@ import app.organicmaps.sdk.display.DisplayManager;
 import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.location.LocationUtils;
+import app.organicmaps.sdk.location.TrackRecordingHost;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.sdk.util.log.Logger;
@@ -78,6 +79,10 @@ public abstract class CarAppSessionBase
   private final Runnable mIntentWhenReady = this::processPendingIntents;
   @NonNull
   private final Runnable mPlaceWhenReady = this::showPendingPlace;
+  @NonNull
+  private final TrackRecordingHost.Listener mTrackRecordingListener = this::onTrackRecordingChanged;
+  @NonNull
+  private final RoutingController.NavigationStateListener mPerspectiveListener = active -> invalidateTopScreen();
 
   public CarAppSessionBase(@NonNull OrganicMaps organicMapsContext, @NonNull DisplayManager displayManager,
                            @NonNull SessionInfo sessionInfo, boolean isDebug)
@@ -101,6 +106,16 @@ public abstract class CarAppSessionBase
         RendererFactory.create(getCarContext(), mDisplayManager, mOrganicMapsContext.getLocationHelper(), owner);
     mSensorsManager = new CarSensorsManager(getCarContext(), mOrganicMapsContext.getSensorHelper(),
                                             mOrganicMapsContext.getLocationHelper());
+    TrackRecordingHost.addListener(mTrackRecordingListener);
+    RoutingController.get().addNavigationStateListener(mPerspectiveListener);
+  }
+
+  @CallSuper
+  @Override
+  public void onDestroy(@NonNull LifecycleOwner owner)
+  {
+    TrackRecordingHost.removeListener(mTrackRecordingListener);
+    RoutingController.get().removeNavigationStateListener(mPerspectiveListener);
   }
 
   @CallSuper
@@ -214,6 +229,20 @@ public abstract class CarAppSessionBase
   private boolean isStarted()
   {
     return getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED);
+  }
+
+  private void onTrackRecordingChanged(boolean recording)
+  {
+    invalidateTopScreen();
+  }
+
+  private void invalidateTopScreen()
+  {
+    if (!isStarted())
+      return;
+    final Screen top = mScreenManager.getTop();
+    if (top != null)
+      top.invalidate();
   }
 
   private boolean canShowCarScreen()

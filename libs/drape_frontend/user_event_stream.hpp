@@ -301,12 +301,20 @@ class SetAutoPerspectiveEvent : public UserEvent
 public:
   explicit SetAutoPerspectiveEvent(bool isAutoPerspective) : m_isAutoPerspective(isAutoPerspective) {}
 
+  SetAutoPerspectiveEvent(bool isAutoPerspective, bool forceVisibleTilt)
+    : m_isAutoPerspective(isAutoPerspective)
+    , m_forceVisibleTilt(forceVisibleTilt)
+  {}
+
   EventType GetType() const override { return UserEvent::EventType::AutoPerspective; }
 
   bool IsAutoPerspective() const { return m_isAutoPerspective; }
+  bool ForceVisibleTilt() const { return m_forceVisibleTilt; }
 
 private:
   bool m_isAutoPerspective;
+  /// When the automatic angle is zero (zoomed out), still apply a fixed tilt so the toggle is visible.
+  bool m_forceVisibleTilt = false;
 };
 
 class RotateEvent : public UserEvent
@@ -476,7 +484,7 @@ private:
   void SetFollowAndRotate(m2::PointD const & userPos, m2::PointD const & pixelPos, double azimuth,
                           int preferredZoomLevel, std::optional<double> autoScale, bool isAnim,
                           std::optional<ArrowPose> const & arrowTarget);
-  void SetAutoPerspective(bool isAutoPerspective);
+  void SetAutoPerspective(bool isAutoPerspective, bool forceVisibleTilt = false);
 
   void ProcessTouch(TouchEvent const & touch);
 

@@ -21,10 +21,29 @@ abstract class SurfaceCallbackBase implements SurfaceCallback
   @NonNull
   protected Rect mVisibleArea = new Rect();
 
+  /** Host pixels per rendered pixel. Gestures arrive in host-surface pixels. */
+  private float mInputScale = 1f;
+
   public SurfaceCallbackBase(@NonNull CarContext carContext)
   {
     TAG = getClass().getSimpleName();
     mCarContext = carContext;
+  }
+
+  void setInputScale(float hostPixelsPerRenderPixel)
+  {
+    mInputScale = hostPixelsPerRenderPixel > 0f ? hostPixelsPerRenderPixel : 1f;
+  }
+
+  @NonNull
+  Rect scaleToRender(@NonNull Rect host)
+  {
+    return CarSurfaceBudget.toRender(host, mInputScale);
+  }
+
+  private float scaleToRender(float hostPx)
+  {
+    return CarSurfaceBudget.toRender(hostPx, mInputScale);
   }
 
   @CallSuper
@@ -58,30 +77,28 @@ abstract class SurfaceCallbackBase implements SurfaceCallback
   @Override
   public void onScroll(float distanceX, float distanceY)
   {
-    Logger.d(TAG, "distanceX: " + distanceX + ", distanceY: " + distanceY);
-    Map.onScroll(distanceX, distanceY);
+    Map.onScroll(scaleToRender(distanceX), scaleToRender(distanceY));
   }
 
   @Override
   public void onFling(float velocityX, float velocityY)
   {
-    Logger.d(TAG, "velocityX: " + velocityX + ", velocityY: " + velocityY);
     // TODO: Implement fling in the native code.
   }
 
   @Override
   public void onScale(float focusX, float focusY, float scaleFactor)
   {
-    Logger.d(TAG, "focusX: " + focusX + ", focusY: " + focusY + ", scaleFactor: " + scaleFactor);
-    float x = focusX;
-    float y = focusY;
+    float x = scaleToRender(focusX);
+    float y = scaleToRender(focusY);
 
     if (!mVisibleArea.isEmpty())
     {
       // If a focal point value is negative, use the center point of the visible area.
-      if (x < 0)
+      // The visible area is already in rendered pixels.
+      if (focusX < 0)
         x = mVisibleArea.centerX();
-      if (y < 0)
+      if (focusY < 0)
         y = mVisibleArea.centerY();
     }
 
@@ -93,7 +110,6 @@ abstract class SurfaceCallbackBase implements SurfaceCallback
   @Override
   public void onClick(float x, float y)
   {
-    Logger.d(TAG, "x: " + x + ", y: " + y);
-    Map.onClick(x, y);
+    Map.onClick(scaleToRender(x), scaleToRender(y));
   }
 }

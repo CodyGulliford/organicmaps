@@ -35,6 +35,7 @@ import app.organicmaps.sdk.location.LocationHelper;
 import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.LocationUtils;
 import app.organicmaps.sdk.location.TrackRecorder;
+import app.organicmaps.sdk.location.TrackRecordingHost;
 import app.organicmaps.sdk.util.log.Logger;
 import app.organicmaps.widget.TrackRecordingWidget;
 
@@ -81,6 +82,7 @@ public class TrackRecordingService
     if (!TrackRecorder.nativeIsTrackRecordingEnabled())
       TrackRecorder.nativeStartTrackRecording();
     sIsRecording.setValue(true);
+    TrackRecordingHost.dispatch(true);
     MwmApplication.from(context).getLocationHelper().restartWithNewMode();
     ContextCompat.startForegroundService(context, new Intent(context, TrackRecordingService.class));
   }
@@ -171,6 +173,7 @@ public class TrackRecordingService
       MwmApplication.from(this).onTrackRecordingStopped();
       // Publish only here: after this block the recording is off, so false always means the native state.
       sIsRecording.setValue(false);
+      TrackRecordingHost.dispatch(false);
       TrackRecordingWidget.update(this);
     }
     // The notification is cancelled automatically by the system.

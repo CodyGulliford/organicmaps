@@ -109,4 +109,12 @@
     <string name="aa_request_permission_activity_text">Organic Maps in Android Auto needs location permissions to work effectively</string>
     <!-- Grant Permissions button. -->
     <string name="aa_grant_permissions">Grant Permissions</string>
+    <!-- Android Auto place screen. Builds a route only after this is tapped. -->
+    <string name="aa_route">Route</string>
+    <!-- Android Auto action. Short enough for a car grid item. -->
+    <string name="aa_record_track">Record track</string>
+    <!-- Android Auto action while a track is being recorded. -->
+    <string name="aa_stop_track">Stop recording</string>
+    <string name="aa_track_needs_location">Location permission is needed to record a track</string>
+    <string name="aa_track_nothing_to_save">Nothing to save</string>
 </resources>

@@ -744,6 +744,8 @@ public:
   static void SaveTransliteration(bool allowTranslit);
 
   void Allow3dMode(bool allow3d, bool allow3dBuildings);
+  /// Applies the tilted navigation camera without writing the saved 3D preference.
+  void SetAutoPerspective(bool enabled);
   static void Save3dMode(bool allow3d, bool allow3dBuildings);
   static void Load3dMode(bool & allow3d, bool & allow3dBuildings);
 

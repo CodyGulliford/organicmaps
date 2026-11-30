@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -48,6 +49,18 @@
 namespace df
 {
 using namespace std::placeholders;
+
+namespace
+{
+std::atomic<double> g_frameBudgetSec{0.0};
+}  // namespace
+
+void SetFrameBudgetSeconds(double secondsPerFrame)
+{
+  if (secondsPerFrame < 0.0)
+    secondsPerFrame = 0.0;
+  g_frameBudgetSec.store(secondsPerFrame, std::memory_order_relaxed);
+}
 
 namespace
 {
@@ -701,6 +714,16 @@ void FrontendRenderer::AcceptMessage(ref_ptr<Message> message)
     break;
   }
 
+  case Message::Type::SetAutoPerspective:
+  {
+    ref_ptr<SetAutoPerspectiveMessage> const msg = message;
+    bool const enable = msg->IsEnabled();
+    m_enablePerspectiveInNavigation = enable;
+    m_myPositionController->EnablePerspectiveInRouting(enable);
+    AddUserEvent(make_unique_dp<SetAutoPerspectiveEvent>(enable, true /* forceVisibleTilt */));
+    break;
+  }
+
   case Message::Type::Allow3dMode:
   {
     ref_ptr<Allow3dModeMessage> const msg = message;
@@ -1196,8 +1219,7 @@ void FrontendRenderer::FollowRoute(int preferredZoomLevel, int preferredZoomLeve
   m_myPositionController->ActivateRouting(
       !m_enablePerspectiveInNavigation ? preferredZoomLevel : preferredZoomLevelIn3d, enableAutoZoom, isArrowGlued);
 
-  if (m_enablePerspectiveInNavigation)
-    AddUserEvent(make_unique_dp<SetAutoPerspectiveEvent>(true /* isAutoPerspective */));
+  AddUserEvent(make_unique_dp<SetAutoPerspectiveEvent>(m_enablePerspectiveInNavigation));
 
   m_routeRenderer->SetFollowingEnabled(true);
   CHECK(m_context != nullptr, ());
@@ -2030,13 +2052,18 @@ void FrontendRenderer::RenderFrame()
 #endif
 #endif
 
-  // Limit fps in following mode.
-  double constexpr kFrameTime = 1.0 / 30.0;
+  // Route following stays at 30 fps on the phone. A car surface adds a tighter budget so the
+  // Android Auto encoder is not handed a full-rate stream of changing map frames.
+  double constexpr kRouteFrameTime = 1.0 / 30.0;
+  double frameBudget = g_frameBudgetSec.load(std::memory_order_relaxed);
+  if (m_myPositionController->IsRouteFollowingActive())
+    frameBudget = std::max(frameBudget, kRouteFrameTime);
   auto const ft = m_frameData.m_timer.ElapsedSeconds();
-  if (!canSuspend && ft < kFrameTime && m_myPositionController->IsRouteFollowingActive())
+  if (!canSuspend && frameBudget > 0.0 && ft < frameBudget)
   {
-    auto const ms = static_cast<uint32_t>((kFrameTime - ft) * 1000);
-    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+    auto const ms = static_cast<uint32_t>((frameBudget - ft) * 1000.0);
+    if (ms > 0)
+      std::this_thread::sleep_for(std::chrono::milliseconds(ms));
   }
 
   m_frameData.m_frameTime = m_frameData.m_timer.ElapsedSeconds();

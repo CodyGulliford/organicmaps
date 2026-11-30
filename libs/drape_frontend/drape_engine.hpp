@@ -214,6 +214,8 @@ public:
 
   void Allow3dMode(bool allowPerspectiveInNavigation, bool allow3dBuildings);
   void EnablePerspective();
+  /// Session camera tilt. Does not write the saved 3D preference.
+  void SetAutoPerspective(bool enabled);
 
   void UpdateGpsTrackPoints(std::vector<df::GpsTrackPoint> && toAdd, std::vector<uint32_t> && toRemove);
   void ClearGpsTrackPoints();

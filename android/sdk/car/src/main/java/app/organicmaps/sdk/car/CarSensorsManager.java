@@ -108,13 +108,14 @@ public final class CarSensorsManager
       final float azimuth = orientations.get(0);
       if (Float.isNaN(azimuth))
         return;
-      Map.onCompassUpdated(Math.toRadians(azimuth), true);
+      // forceRedraw bypasses the 1-degree filter and wakes the renderer on every noisy car sample.
+      Map.onCompassUpdated(Math.toRadians(azimuth), false);
     }
   }
 
   private void onCompassUpdated(double north)
   {
-    Map.onCompassUpdated(north, true);
+    Map.onCompassUpdated(north, false);
   }
 
   private void onCarLocationDataAvailable(@NonNull final CarHardwareLocation hardwareLocation)

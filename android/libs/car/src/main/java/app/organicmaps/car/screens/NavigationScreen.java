@@ -86,8 +86,8 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
     final NavigationTemplate.Builder builder = new NavigationTemplate.Builder();
     builder.setBackgroundColor(Colors.NAVIGATION_TEMPLATE_BACKGROUND);
     builder.setActionStrip(createActionStrip());
-    builder.setMapActionStrip(
-        UiHelpers.createMapActionStrip(getCarContext(), getSurfaceRenderer(), getLocationHelper()));
+    builder.setMapActionStrip(UiHelpers.createMapActionStrip(getCarContext(), getSurfaceRenderer(), getLocationHelper(),
+                                                            true, this::invalidate));
 
     final TravelEstimate destinationTravelEstimate = getDestinationTravelEstimate();
     if (destinationTravelEstimate != null)
@@ -169,6 +169,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
       finish();
       return;
     }
+    Logger.i(TAG, "Navigation screen, debug=" + mIsDebug);
     mNavigationLifecycleStarted = true;
     mRoutingController.attach(this);
     ThemeUtils.update(getCarContext(), getSurfaceRenderer().isRenderingActive());
@@ -234,11 +235,13 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
       mRoutingController.cancel();
     });
 
+    // NavigationTemplate allows four actions. The right-hand map strip already holds pan, both
+    // zooms and the flat/3D toggle, so location and track recording take the action strip.
+    // Settings stay on the map and free-drive screens. DHU still calls onAutoDriveEnabled.
     final ActionStrip.Builder builder = new ActionStrip.Builder();
-    if (mIsDebug)
-      builder.addAction(createSimulateRouteAction());
+    builder.addAction(UiHelpers.createLocationAction(getCarContext(), getLocationHelper()));
+    builder.addAction(UiHelpers.createTrackRecordingAction(getCarContext(), this::invalidate));
     builder.addAction(createTtsAction());
-    builder.addAction(UiHelpers.createSettingsActionForResult(this, getSurfaceRenderer(), this::onSettingsResult));
     builder.addAction(stopActionBuilder.build());
     return builder.build();
   }
@@ -320,23 +323,6 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
   private void showVoiceUnavailableToast()
   {
     CarToast.makeText(getCarContext(), R.string.pref_tts_unavailable, CarToast.LENGTH_SHORT).show();
-  }
-
-  @NonNull
-  private Action createSimulateRouteAction()
-  {
-    final Action.Builder simulateRouteActionBuilder = new Action.Builder();
-    simulateRouteActionBuilder.setTitle(mRouteSimulationEnabled ? "Stop simulation" : "Simulate Route");
-    simulateRouteActionBuilder.setBackgroundColor(CarColor.RED);
-    simulateRouteActionBuilder.setFlags(Action.FLAG_PRIMARY);
-    simulateRouteActionBuilder.setOnClickListener(() -> {
-      if (mRouteSimulationEnabled)
-        onAutodriveDisabled();
-      else
-        onAutoDriveEnabled();
-      invalidate();
-    });
-    return simulateRouteActionBuilder.build();
   }
 
   private void updateTrip(@Nullable Location location)

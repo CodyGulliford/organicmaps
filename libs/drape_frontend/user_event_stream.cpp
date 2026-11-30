@@ -251,7 +251,7 @@ ScreenBase const & UserEventStream::ProcessEvents(bool & modelViewChanged, bool 
     {
       m_needTrackCenter = false;
       ref_ptr<SetAutoPerspectiveEvent> perspectiveEvent = make_ref(e);
-      SetAutoPerspective(perspectiveEvent->IsAutoPerspective());
+      SetAutoPerspective(perspectiveEvent->IsAutoPerspective(), perspectiveEvent->ForceVisibleTilt());
     }
     break;
     case UserEvent::EventType::VisibleViewport:
@@ -546,12 +546,22 @@ void UserEventStream::SetFollowAndRotate(m2::PointD const & userPos, m2::PointD 
   SetScreen(target, isAnim ? duration : 0.0, arrowTarget, MapAnimation::Type::Camera, pixelPos);
 }
 
-void UserEventStream::SetAutoPerspective(bool isAutoPerspective)
+void UserEventStream::SetAutoPerspective(bool isAutoPerspective, bool forceVisibleTilt)
 {
   if (isAutoPerspective)
+  {
     m_navigator.Enable3dMode();
+    if (forceVisibleTilt && !m_navigator.Screen().isPerspective())
+    {
+      // Keep the fixed angle. Turning auto-perspective back on would recompute a zero angle.
+      m_navigator.EnableFixedPerspective();
+      return;
+    }
+  }
   else
+  {
     m_navigator.Disable3dMode();
+  }
   m_navigator.SetAutoPerspective(isAutoPerspective);
 }
 
