@@ -1,9 +1,36 @@
 // Shared application identity and signing rules keep phone and Wear artifacts compatible with the
 // Wear Data Layer, which requires both peers to use the same application ID and certificate.
+//
+// Release upload key, never commit these. Read in order:
+//   ORGMAPS_UPLOAD_STORE_FILE, ORGMAPS_UPLOAD_STORE_PASSWORD,
+//   ORGMAPS_UPLOAD_KEY_ALIAS, ORGMAPS_UPLOAD_KEY_PASSWORD
+// from the environment, then the same keys in android/local.properties,
+// then the legacy app/secure.properties script (spropStoreFile and friends).
 def securityPropertiesFile = rootProject.file('app/secure.properties')
 def securityPropertiesFileExists = securityPropertiesFile.exists()
 if (securityPropertiesFileExists)
   apply from: securityPropertiesFile
+
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists())
+  localPropertiesFile.withInputStream { localProperties.load(it) }
+
+def uploadSetting = { String key ->
+  def fromEnv = System.getenv(key)
+  if (fromEnv != null && !fromEnv.isEmpty())
+    return fromEnv
+  def fromLocal = localProperties.getProperty(key)
+  if (fromLocal != null && !fromLocal.isEmpty())
+    return fromLocal
+  return null
+}
+
+def uploadStorePath = uploadSetting('ORGMAPS_UPLOAD_STORE_FILE')
+def uploadStorePassword = uploadSetting('ORGMAPS_UPLOAD_STORE_PASSWORD')
+def uploadKeyAlias = uploadSetting('ORGMAPS_UPLOAD_KEY_ALIAS')
+def uploadKeyPassword = uploadSetting('ORGMAPS_UPLOAD_KEY_PASSWORD')
+def uploadFromLocal = uploadStorePath && uploadStorePassword && uploadKeyAlias && uploadKeyPassword
 
 def signingStoreFile = { String path ->
   def storeFile = new File(path)
@@ -20,7 +47,13 @@ android {
     }
 
     release {
-      if (securityPropertiesFileExists) {
+      if (uploadFromLocal) {
+        println('The release signing keys are available from the environment or local.properties')
+        storeFile signingStoreFile(uploadStorePath)
+        storePassword uploadStorePassword
+        keyAlias uploadKeyAlias
+        keyPassword uploadKeyPassword
+      } else if (securityPropertiesFileExists) {
         println('The release signing keys are available')
         storeFile signingStoreFile(spropStoreFile)
         storePassword spropStorePassword
