@@ -56,6 +56,7 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
     initStoragePrefCallbacks();
     initMeasureUnitsPrefsCallbacks();
     initZoomPrefsCallbacks();
+    initAndroidAutoMapPointSelectionPrefsCallbacks();
     initMapStylePrefsCallbacks();
     initAutoDownloadPrefsCallbacks();
     initLargeFontSizePrefsCallbacks();
@@ -502,6 +503,17 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
     ((TwoStatePreference) pref).setChecked(Config.showZoomButtons());
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       Config.setShowZoomButtons((boolean) newValue);
+      return true;
+    });
+  }
+
+  private void initAndroidAutoMapPointSelectionPrefsCallbacks()
+  {
+    final Preference pref = getPreference(getString(R.string.pref_aa_select_map_points));
+
+    ((TwoStatePreference) pref).setChecked(Config.isAndroidAutoMapPointSelectionEnabled());
+    pref.setOnPreferenceChangeListener((preference, newValue) -> {
+      Config.setAndroidAutoMapPointSelectionEnabled((boolean) newValue);
       return true;
     });
   }

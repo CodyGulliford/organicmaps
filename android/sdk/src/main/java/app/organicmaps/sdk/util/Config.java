@@ -30,6 +30,7 @@ public final class Config
 
   private static final String KEY_DOWNLOADER_AUTO = "AutoDownloadEnabled";
   private static final String KEY_PREF_ZOOM_BUTTONS = "ZoomButtonsEnabled";
+  private static final String KEY_PREF_AA_SELECT_MAP_POINTS = "AndroidAutoSelectMapPoints";
   static final String KEY_PREF_STATISTICS = "StatisticsEnabled";
   private static final String KEY_PREF_USE_GS = "UseGoogleServices";
 
@@ -178,6 +179,17 @@ public final class Config
   public static void setAutodownloadEnabled(boolean enabled)
   {
     setBool(KEY_DOWNLOADER_AUTO, enabled);
+  }
+
+  /** Android Auto map taps select a place only when this is on. Default is off. */
+  public static boolean isAndroidAutoMapPointSelectionEnabled()
+  {
+    return getBool(KEY_PREF_AA_SELECT_MAP_POINTS, false);
+  }
+
+  public static void setAndroidAutoMapPointSelectionEnabled(boolean enabled)
+  {
+    setBool(KEY_PREF_AA_SELECT_MAP_POINTS, enabled);
   }
 
   public static boolean showZoomButtons()

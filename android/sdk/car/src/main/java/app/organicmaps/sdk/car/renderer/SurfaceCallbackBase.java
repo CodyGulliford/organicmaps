@@ -7,6 +7,7 @@ import androidx.car.app.CarContext;
 import androidx.car.app.SurfaceCallback;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
+import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
 
@@ -110,6 +111,10 @@ abstract class SurfaceCallbackBase implements SurfaceCallback
   @Override
   public void onClick(float x, float y)
   {
+    // The host already counts this tap as map interaction and shows the hidden map controls.
+    // Place selection is a separate choice and is off unless the setting says otherwise.
+    if (!Config.isAndroidAutoMapPointSelectionEnabled())
+      return;
     // A second tap hides the route prompt. It must not reach the place selector, which would open it again.
     if (CarMapClick.consume())
       return;

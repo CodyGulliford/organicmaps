@@ -3,7 +3,8 @@ package app.organicmaps.sdk.car.renderer;
 import androidx.annotation.Nullable;
 
 /**
- * Map taps on Android Auto. The session consumes a tap that only hides the route prompt.
+ * Map taps on Android Auto when place selection is enabled. The session consumes a tap that only hides the route
+ * prompt.
  */
 public final class CarMapClick
 {
