@@ -1,8 +1,8 @@
 package app.organicmaps.sdk.car.renderer;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
 
+import app.organicmaps.sdk.display.CarSurfaceMetrics;
 import org.junit.Test;
 
 public class CarSurfaceBudgetTest
@@ -19,27 +19,27 @@ public class CarSurfaceBudgetTest
   }
 
   @Test
-  public void wideHeadUnitIsCappedOnTheLongEdgeAndDpi()
+  public void wideHeadUnitKeepsHostPixelsAndDpi()
   {
     // 1920x720 at a phone-like 480 dpi is a common Android Auto surface on a recent Galaxy.
     final CarSurfaceBudget.Fit fit = CarSurfaceBudget.fit(1920, 720, 480);
 
-    assertEquals(1280, fit.width);
-    assertEquals(480, fit.height);
-    assertEquals(1.5f, fit.inputScale, 0.001f);
-    // 480 / 1.5 = 320, then clamped to the car maximum.
-    assertEquals(CarSurfaceBudget.MAX_DPI, fit.dpi);
-    assertTrue(fit.width <= CarSurfaceBudget.MAX_LONG_EDGE_PX);
+    assertEquals(1920, fit.width);
+    assertEquals(720, fit.height);
+    assertEquals(480, fit.dpi);
+    assertEquals(1f, fit.inputScale, 0f);
+    assertEquals(480, CarSurfaceMetrics.hostDpiOr(160));
   }
 
   @Test
-  public void downscaleDoesNotDropBelowMinimumDpi()
+  public void fullHdSurfaceIsNotDownscaled()
   {
     final CarSurfaceBudget.Fit fit = CarSurfaceBudget.fit(1920, 1080, 160);
 
-    assertEquals(1280, fit.width);
-    assertEquals(720, fit.height);
-    assertEquals(CarSurfaceBudget.MIN_DPI, fit.dpi);
+    assertEquals(1920, fit.width);
+    assertEquals(1080, fit.height);
+    assertEquals(160, fit.dpi);
+    assertEquals(1f, fit.inputScale, 0f);
   }
 
   @Test
@@ -47,14 +47,16 @@ public class CarSurfaceBudgetTest
   {
     final CarSurfaceBudget.Fit fit = CarSurfaceBudget.fit(640, 480, 0);
 
+    assertEquals(640, fit.width);
+    assertEquals(480, fit.height);
     assertEquals(CarSurfaceBudget.MIN_DPI, fit.dpi);
     assertEquals(1f, fit.inputScale, 0f);
   }
 
   @Test
-  public void gesturesUseHostPixelsDividedByTheScale()
+  public void gesturesStayInHostPixels()
   {
-    assertEquals(100f, CarSurfaceBudget.toRender(150f, 1.5f), 0.001f);
+    assertEquals(150f, CarSurfaceBudget.toRender(150f, 1f), 0f);
     assertEquals(40f, CarSurfaceBudget.toRender(40f, 1f), 0f);
   }
 }

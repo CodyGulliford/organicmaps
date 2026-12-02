@@ -107,8 +107,7 @@ public final class UiHelpers
   {
     final boolean tilted = MapPerspective.isOn();
     final int iconRes = tilted ? R.drawable.ic_perspective_on : R.drawable.ic_perspective_off;
-    final CarIcon.Builder icon =
-        new CarIcon.Builder(IconCompat.createWithResource(context, iconRes));
+    final CarIcon.Builder icon = new CarIcon.Builder(IconCompat.createWithResource(context, iconRes));
     if (tilted)
       icon.setTint(Colors.LOCATION_TINT);
     return new Action.Builder()
@@ -267,6 +266,105 @@ public final class UiHelpers
     }
 
     return builder.build();
+  }
+
+  /**
+   * Persistent strip. The Car App Library allows four actions here, and hosts do not auto-hide this strip.
+   * Record, the steering button, and both zoom buttons stay up. Location and flat/3D use the map strip.
+   */
+  @NonNull
+  public static ActionStrip createDrivingActionStrip(@NonNull CarContext context, @NonNull Renderer surfaceRenderer,
+                                                     @NonNull Runnable onRecordingChanged, @NonNull Runnable onSteering)
+  {
+    return new ActionStrip.Builder()
+        .addAction(createTrackRecordingAction(context, onRecordingChanged))
+        .addAction(createSteeringAction(context, onSteering))
+        .addAction(createZoomInAction(context, surfaceRenderer))
+        .addAction(createZoomOutAction(context, surfaceRenderer))
+        .build();
+  }
+
+  /**
+   * Navigation keeps Stop and the follow icon (the navigation logo) on this strip. Ending the trip and recentring
+   * do not depend on the map strip the host may hide. The logo only cycles the follow mode; it does not start a trip.
+   */
+  @NonNull
+  public static ActionStrip createNavigationActionStrip(@NonNull CarContext context, @NonNull Renderer surfaceRenderer,
+                                                        @NonNull LocationHelper locationHelper,
+                                                        @NonNull Runnable onRecordingChanged, @NonNull Action stop)
+  {
+    return new ActionStrip.Builder()
+        .addAction(createTrackRecordingAction(context, onRecordingChanged))
+        .addAction(createLocationButton(context, locationHelper))
+        .addAction(createZoomInAction(context, surfaceRenderer))
+        .addAction(stop)
+        .build();
+  }
+
+  /**
+   * Navigation map strip. Zoom out moves here so Stop and the navigation logo can stay on the persistent strip.
+   * The host may hide this strip. Pan has to be first.
+   */
+  @NonNull
+  public static ActionStrip createNavigationMapStrip(@NonNull CarContext context, @NonNull Renderer surfaceRenderer,
+                                                     @NonNull Runnable onPerspectiveChanged, @NonNull Action extra)
+  {
+    return new ActionStrip.Builder()
+        .addAction(new Action.Builder(Action.PAN).build())
+        .addAction(createZoomOutAction(context, surfaceRenderer))
+        .addAction(createPerspectiveAction(context, onPerspectiveChanged))
+        .addAction(extra)
+        .build();
+  }
+
+  /**
+   * Map strip: pan, flat/3D, my location, and one optional action. Hosts may hide this strip after a timeout
+   * or while panning. There is no library flag that pins it. Pan has to be first when it is present.
+   */
+  @NonNull
+  public static ActionStrip createDrivingMapStrip(@NonNull CarContext context, @NonNull Renderer surfaceRenderer,
+                                                  @NonNull LocationHelper locationHelper,
+                                                  @NonNull Runnable onPerspectiveChanged, @Nullable Action extra)
+  {
+    final ActionStrip.Builder builder = new ActionStrip.Builder()
+                                            .addAction(new Action.Builder(Action.PAN).build())
+                                            .addAction(createPerspectiveAction(context, onPerspectiveChanged))
+                                            .addAction(createLocationButton(context, locationHelper));
+    if (extra != null)
+      builder.addAction(extra);
+    return builder.build();
+  }
+
+  @NonNull
+  public static MapController createDrivingMapController(@NonNull CarContext context, @NonNull Renderer surfaceRenderer,
+                                                         @NonNull LocationHelper locationHelper,
+                                                         @NonNull Runnable onPerspectiveChanged, @Nullable Action extra)
+  {
+    return new MapController.Builder()
+        .setMapActionStrip(createDrivingMapStrip(context, surfaceRenderer, locationHelper, onPerspectiveChanged, extra))
+        .build();
+  }
+
+  @NonNull
+  public static Action createZoomInAction(@NonNull CarContext context, @NonNull Renderer surfaceRenderer)
+  {
+    final CarIcon icon = new CarIcon.Builder(IconCompat.createWithResource(context, R.drawable.ic_plus)).build();
+    return new Action.Builder().setIcon(icon).setOnClickListener(surfaceRenderer::onZoomIn).build();
+  }
+
+  @NonNull
+  public static Action createZoomOutAction(@NonNull CarContext context, @NonNull Renderer surfaceRenderer)
+  {
+    final CarIcon icon = new CarIcon.Builder(IconCompat.createWithResource(context, R.drawable.ic_minus)).build();
+    return new Action.Builder().setIcon(icon).setOnClickListener(surfaceRenderer::onZoomOut).build();
+  }
+
+  @NonNull
+  public static Action createSteeringAction(@NonNull CarContext context, @NonNull Runnable onClick)
+  {
+    final CarIcon icon =
+        new CarIcon.Builder(IconCompat.createWithResource(context, R.drawable.ic_steering_wheel)).build();
+    return new Action.Builder().setIcon(icon).setOnClickListener(onClick::run).build();
   }
 
   @NonNull

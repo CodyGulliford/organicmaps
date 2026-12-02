@@ -77,8 +77,8 @@ public class PlaceScreen extends BaseMapScreen implements OnBackPressedCallback.
   protected Template onGetTemplateImpl()
   {
     final MapWithContentTemplate.Builder builder = new MapWithContentTemplate.Builder();
-    builder.setMapController(UiHelpers.createMapController(getCarContext(), getSurfaceRenderer(), getLocationHelper(),
-                                                           true, this::invalidate));
+    builder.setMapController(UiHelpers.createDrivingMapController(getCarContext(), getSurfaceRenderer(),
+                                                                  getLocationHelper(), this::invalidate, null));
     builder.setActionStrip(createActionStrip());
     builder.setContentTemplate(createPaneTemplate());
     return builder.build();
@@ -253,11 +253,10 @@ public class PlaceScreen extends BaseMapScreen implements OnBackPressedCallback.
   @NonNull
   private ActionStrip createActionStrip()
   {
-    final ActionStrip.Builder builder = new ActionStrip.Builder();
-    builder.addAction(UiHelpers.createLocationAction(getCarContext(), getLocationHelper()));
-    builder.addAction(UiHelpers.createTrackRecordingAction(getCarContext(), this::invalidate));
-    builder.addAction(UiHelpers.createSettingsAction(this, getSurfaceRenderer()));
-    return builder.build();
+    return UiHelpers.createDrivingActionStrip(getCarContext(), getSurfaceRenderer(), this::invalidate,
+                                              ()
+                                                  -> getScreenManager().push(new FreeDriveScreen(
+                                                      getCarContext(), getOrganicMapsContext(), getSurfaceRenderer())));
   }
 
   private boolean isRouteForThisPlace()

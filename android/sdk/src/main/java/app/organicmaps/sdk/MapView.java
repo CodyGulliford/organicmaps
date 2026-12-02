@@ -14,6 +14,7 @@ import android.view.SurfaceView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.res.ConfigurationHelper;
+import app.organicmaps.sdk.display.CarSurfaceMetrics;
 import app.organicmaps.sdk.display.DisplayType;
 import app.organicmaps.sdk.util.Utils;
 import app.organicmaps.sdk.util.log.Logger;
@@ -34,8 +35,7 @@ public class MapView extends SurfaceView
     public void surfaceCreated(@NonNull SurfaceHolder holder)
     {
       Logger.d(TAG);
-      mMap.onSurfaceCreated(MapView.this.getContext(), holder.getSurface(), holder.getSurfaceFrame(),
-                            ConfigurationHelper.getDensityDpi(MapView.this.getResources()));
+      mMap.onSurfaceCreated(MapView.this.getContext(), holder.getSurface(), holder.getSurfaceFrame(), surfaceDpi());
     }
 
     @Override
@@ -43,7 +43,7 @@ public class MapView extends SurfaceView
     {
       Logger.d(TAG);
       mMap.onSurfaceChanged(MapView.this.getContext(), holder.getSurface(), holder.getSurfaceFrame(),
-                            holder.isCreating());
+                            holder.isCreating(), surfaceDpi());
     }
 
     @Override
@@ -169,6 +169,14 @@ public class MapView extends SurfaceView
       if (i < h)
         canvas.drawLine(0, i, w, i, paint);
     }
+  }
+
+  private int surfaceDpi()
+  {
+    final int resourcesDpi = ConfigurationHelper.getDensityDpi(getResources());
+    if (mMap.getDisplayType() == DisplayType.Car)
+      return CarSurfaceMetrics.hostDpiOr(resourcesDpi);
+    return resourcesDpi;
   }
 
   private boolean isHostActivityChangingConfigurations()

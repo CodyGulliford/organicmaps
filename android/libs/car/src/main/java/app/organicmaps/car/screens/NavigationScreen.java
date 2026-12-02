@@ -86,8 +86,8 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
     final NavigationTemplate.Builder builder = new NavigationTemplate.Builder();
     builder.setBackgroundColor(Colors.NAVIGATION_TEMPLATE_BACKGROUND);
     builder.setActionStrip(createActionStrip());
-    builder.setMapActionStrip(UiHelpers.createMapActionStrip(getCarContext(), getSurfaceRenderer(), getLocationHelper(),
-                                                            true, this::invalidate));
+    builder.setMapActionStrip(
+        UiHelpers.createNavigationMapStrip(getCarContext(), getSurfaceRenderer(), this::invalidate, createTtsAction()));
 
     final TravelEstimate destinationTravelEstimate = getDestinationTravelEstimate();
     if (destinationTravelEstimate != null)
@@ -235,15 +235,10 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
       mRoutingController.cancel();
     });
 
-    // NavigationTemplate allows four actions. The right-hand map strip already holds pan, both
-    // zooms and the flat/3D toggle, so location and track recording take the action strip.
-    // Settings stay on the map and free-drive screens. DHU still calls onAutoDriveEnabled.
-    final ActionStrip.Builder builder = new ActionStrip.Builder();
-    builder.addAction(UiHelpers.createLocationAction(getCarContext(), getLocationHelper()));
-    builder.addAction(UiHelpers.createTrackRecordingAction(getCarContext(), this::invalidate));
-    builder.addAction(createTtsAction());
-    builder.addAction(stopActionBuilder.build());
-    return builder.build();
+    // Stop and the follow icon stay on the persistent strip. Zoom out, flat/3D and voice are on the map
+    // strip, which the host may hide; the library allows only four persistent actions.
+    return UiHelpers.createNavigationActionStrip(getCarContext(), getSurfaceRenderer(), getLocationHelper(),
+                                                 this::invalidate, stopActionBuilder.build());
   }
 
   @Nullable

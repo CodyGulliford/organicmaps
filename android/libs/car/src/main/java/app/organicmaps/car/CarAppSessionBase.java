@@ -25,6 +25,7 @@ import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.PlacePageActivationListener;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.car.CarSensorsManager;
+import app.organicmaps.sdk.car.renderer.CarMapClick;
 import app.organicmaps.sdk.car.renderer.Renderer;
 import app.organicmaps.sdk.car.renderer.RendererFactory;
 import app.organicmaps.sdk.car.screens.BaseMapScreen;
@@ -108,6 +109,7 @@ public abstract class CarAppSessionBase
                                             mOrganicMapsContext.getLocationHelper());
     TrackRecordingHost.addListener(mTrackRecordingListener);
     RoutingController.get().addNavigationStateListener(mPerspectiveListener);
+    CarMapClick.setHandler(this::toggleRoutePrompt);
   }
 
   @CallSuper
@@ -116,6 +118,7 @@ public abstract class CarAppSessionBase
   {
     TrackRecordingHost.removeListener(mTrackRecordingListener);
     RoutingController.get().removeNavigationStateListener(mPerspectiveListener);
+    CarMapClick.setHandler(null);
   }
 
   @CallSuper
@@ -173,6 +176,7 @@ public abstract class CarAppSessionBase
     mSpeedLimitSignTypeInitialized = false;
     updateSpeed(mOrganicMapsContext.getLocationHelper().getSavedLocation());
     mOrganicMapsContext.getLocationHelper().addListener(mSpeedLocationListener);
+    mOrganicMapsContext.getLocationHelper().setCarSessionActive(mDisplayManager.isCarDisplayUsed());
     if (mDisplayManager.isCarDisplayUsed())
     {
       LocationState.nativeSetListener(this);
@@ -203,6 +207,7 @@ public abstract class CarAppSessionBase
     mMapsReadiness.cancel(mPlaceWhenReady);
     mPendingPlace = null;
 
+    mOrganicMapsContext.getLocationHelper().setCarSessionActive(false);
     mOrganicMapsContext.getLocationHelper().removeListener(mSpeedLocationListener);
 
     mSensorsManager.onStop();
@@ -273,6 +278,18 @@ public abstract class CarAppSessionBase
     final Screen screen = mScreenManager.getTop();
     if (screen instanceof BaseMapScreen)
       screen.invalidate();
+  }
+
+  /**
+   * A map tap while the route prompt is open only hides it. The tap does not select another place and does not
+   * start navigation. Starting a trip stays on the Route and Start buttons.
+   */
+  private boolean toggleRoutePrompt()
+  {
+    if (!canShowCarScreen() || !(mScreenManager.getTop() instanceof PlaceScreen))
+      return false;
+    Framework.nativeDeactivatePopup();
+    return true;
   }
 
   @Override

@@ -27,8 +27,8 @@ public class FreeDriveScreen extends BaseMapScreen
   protected Template onGetTemplateImpl()
   {
     final NavigationTemplate.Builder builder = new NavigationTemplate.Builder();
-    builder.setMapActionStrip(UiHelpers.createMapActionStrip(getCarContext(), getSurfaceRenderer(), getLocationHelper(),
-                                                            true, this::invalidate));
+    builder.setMapActionStrip(UiHelpers.createDrivingMapStrip(
+        getCarContext(), getSurfaceRenderer(), getLocationHelper(), this::invalidate, createCloseAction()));
     builder.setActionStrip(createActionStrip());
 
     return builder.build();
@@ -37,16 +37,16 @@ public class FreeDriveScreen extends BaseMapScreen
   @NonNull
   private ActionStrip createActionStrip()
   {
-    final Action.Builder finishActionBuilder = new Action.Builder();
-    finishActionBuilder.setIcon(
-        new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), R.drawable.ic_close)).build());
-    finishActionBuilder.setOnClickListener(this::finish);
+    // Already in free drive. The steering icon stays visible and does not start a trip.
+    return UiHelpers.createDrivingActionStrip(getCarContext(), getSurfaceRenderer(), this::invalidate, () -> {});
+  }
 
-    final ActionStrip.Builder builder = new ActionStrip.Builder();
-    builder.addAction(UiHelpers.createLocationAction(getCarContext(), getLocationHelper()));
-    builder.addAction(UiHelpers.createTrackRecordingAction(getCarContext(), this::invalidate));
-    builder.addAction(UiHelpers.createSettingsAction(this, getSurfaceRenderer()));
-    builder.addAction(finishActionBuilder.build());
-    return builder.build();
+  @NonNull
+  private Action createCloseAction()
+  {
+    return new Action.Builder()
+        .setIcon(new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), R.drawable.ic_close)).build())
+        .setOnClickListener(this::finish)
+        .build();
   }
 }

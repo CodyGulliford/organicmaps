@@ -514,7 +514,10 @@ void UserEventStream::SetScreen(ScreenBase const & target, double duration,
   auto const & current = GetCurrentScreen();
   bool const animate = duration > 0.0 && current != target && IsLocalCameraMove(current, target);
   if (arrowTarget)
-    m_animationSystem.AnimateArrowTo(*arrowTarget, m_eventTime, animate ? duration : 0.0);
+  {
+    double const arrowDuration = duration > 0.0 ? duration : kArrowFollowAnimationTimeSec;
+    m_animationSystem.AnimateArrowTo(*arrowTarget, m_eventTime, arrowDuration);
+  }
   if (animate)
   {
     m_animationSystem.StartMapAnimation({type, current, target, m_eventTime, duration, anchor});
@@ -542,6 +545,9 @@ void UserEventStream::SetFollowAndRotate(m2::PointD const & userPos, m2::PointD 
   double duration = autoScale ? kAutoZoomAnimationTimeSec : kCameraAnimationTimeSec;
   if (keepZoom)
     duration = KeepZoomDuration(duration, scale);
+  // The arrow is glued to this camera move. A 200 ms ease trails a 10 Hz fix; keep both snappy.
+  if (arrowTarget && duration > kArrowFollowAnimationTimeSec)
+    duration = kArrowFollowAnimationTimeSec;
 
   SetScreen(target, isAnim ? duration : 0.0, arrowTarget, MapAnimation::Type::Camera, pixelPos);
 }

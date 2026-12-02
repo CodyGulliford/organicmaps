@@ -110,6 +110,9 @@ abstract class SurfaceCallbackBase implements SurfaceCallback
   @Override
   public void onClick(float x, float y)
   {
+    // A second tap hides the route prompt. It must not reach the place selector, which would open it again.
+    if (CarMapClick.consume())
+      return;
     Map.onClick(scaleToRender(x), scaleToRender(y));
   }
 }

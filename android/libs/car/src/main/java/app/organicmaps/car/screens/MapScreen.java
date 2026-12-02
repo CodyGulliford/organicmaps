@@ -39,8 +39,8 @@ public class MapScreen extends BaseMapScreen
     SuggestionsHelpers.updateSuggestions(getCarContext());
 
     final MapWithContentTemplate.Builder builder = new MapWithContentTemplate.Builder();
-    builder.setMapController(UiHelpers.createMapController(getCarContext(), getSurfaceRenderer(), getLocationHelper(),
-                                                           true, this::invalidate));
+    builder.setMapController(UiHelpers.createDrivingMapController(getCarContext(), getSurfaceRenderer(),
+                                                                  getLocationHelper(), this::invalidate, null));
     builder.setActionStrip(createActionStrip());
     builder.setContentTemplate(createGridTemplate());
     return builder.build();
@@ -58,18 +58,10 @@ public class MapScreen extends BaseMapScreen
   @NonNull
   private ActionStrip createActionStrip()
   {
-    final Action.Builder freeDriveScreenBuilder = new Action.Builder();
-    freeDriveScreenBuilder.setIcon(
-        new CarIcon.Builder(IconCompat.createWithResource(getCarContext(), R.drawable.ic_steering_wheel)).build());
-    freeDriveScreenBuilder.setOnClickListener(()
+    return UiHelpers.createDrivingActionStrip(getCarContext(), getSurfaceRenderer(), this::invalidate,
+                                              ()
                                                   -> getScreenManager().push(new FreeDriveScreen(
                                                       getCarContext(), getOrganicMapsContext(), getSurfaceRenderer())));
-
-    final ActionStrip.Builder builder = new ActionStrip.Builder();
-    builder.addAction(UiHelpers.createLocationAction(getCarContext(), getLocationHelper()));
-    builder.addAction(UiHelpers.createTrackRecordingAction(getCarContext(), this::invalidate));
-    builder.addAction(freeDriveScreenBuilder.build());
-    return builder.build();
   }
 
   @NonNull
@@ -83,7 +75,8 @@ public class MapScreen extends BaseMapScreen
     itemsBuilder.addItem(createBookmarksItem());
     // The action strip always has the record control. The grid title is the explicit label,
     // dropped only if this host's grid is already full.
-    final int gridLimit = getCarContext().getCarService(ConstraintManager.class)
+    final int gridLimit = getCarContext()
+                              .getCarService(ConstraintManager.class)
                               .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_GRID);
     if (gridLimit > 4)
       itemsBuilder.addItem(createTrackRecordingItem());

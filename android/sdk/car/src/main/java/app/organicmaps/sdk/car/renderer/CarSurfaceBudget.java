@@ -2,40 +2,29 @@ package app.organicmaps.sdk.car.renderer;
 
 import android.graphics.Rect;
 import androidx.annotation.NonNull;
+import app.organicmaps.sdk.display.CarSurfaceMetrics;
 
 /**
- * Caps the Android Auto map surface.
+ * Sizes the Android Auto map from the head-unit {@code SurfaceContainer}.
  *
- * <p>The car host hands over its full framebuffer. That image is H.264/H.265 encoded and sent to the
- * head unit, and the drape engine also turns the reported DPI into a visual scale (up to 4x, with an
- * extra imagery zoom at 2x and above). A phone-class DPI on a 1080p or wider car surface makes panning
- * and the projection itself feel late. The rendered virtual display is kept at or below
- * {@link #MAX_LONG_EDGE_PX} and {@link #MAX_DPI}; gesture coordinates stay in host pixels and are
- * scaled back by {@link Fit#inputScale}.
+ * <p>The virtual display uses the host width, height and dpi. Gesture coordinates are already in
+ * those pixels, so they are not scaled. A missing dpi falls back to mdpi. The last host dpi is
+ * kept so the map engine does not pick up the phone's density from the presentation resources.
  */
 public final class CarSurfaceBudget
 {
-  /** Longest rendered edge. 1280 covers a typical wide head unit without a 1080p+ encode. */
-  public static final int MAX_LONG_EDGE_PX = 1280;
-
-  /** mdpi. Below this, {@code DPI2VS} is already clamped to the engine minimum. */
+  /** mdpi. Used only when the host does not report a dpi. */
   public static final int MIN_DPI = 160;
 
-  /**
-   * xxhdpi is 480 and would push visual scale to 3. 240 keeps the scale at 1.5, under the extra
-   * tile-zoom threshold of 2.
-   */
-  public static final int MAX_DPI = 240;
-
-  /** Matches {@code Map}'s car frame budget. The virtual-display swap is often not vsync-limited. */
-  public static final float FRAME_RATE_HZ = 20f;
+  /** The car surface is vsync-limited at the display rate so the position arrow can move each frame. */
+  public static final float FRAME_RATE_HZ = 60f;
 
   public static final class Fit
   {
     public final int width;
     public final int height;
     public final int dpi;
-    /** Host-surface pixels per rendered pixel. 1 when the host surface is already small enough. */
+    /** Host-surface pixels per rendered pixel. Always 1: the map matches the head unit. */
     public final float inputScale;
 
     Fit(int width, int height, int dpi, float inputScale)
@@ -52,22 +41,11 @@ public final class CarSurfaceBudget
   @NonNull
   public static Fit fit(int hostWidth, int hostHeight, int hostDpi)
   {
-    int width = Math.max(hostWidth, 1);
-    int height = Math.max(hostHeight, 1);
-    final int longEdge = Math.max(width, height);
-    float inputScale = 1f;
-    if (longEdge > MAX_LONG_EDGE_PX)
-    {
-      inputScale = longEdge / (float) MAX_LONG_EDGE_PX;
-      width = Math.max(1, Math.round(width / inputScale));
-      height = Math.max(1, Math.round(height / inputScale));
-    }
-
-    int dpi = hostDpi > 0 ? hostDpi : MIN_DPI;
-    if (inputScale > 1f)
-      dpi = Math.round(dpi / inputScale);
-    dpi = Math.max(MIN_DPI, Math.min(dpi, MAX_DPI));
-    return new Fit(width, height, dpi, inputScale);
+    final int width = Math.max(hostWidth, 1);
+    final int height = Math.max(hostHeight, 1);
+    final int dpi = hostDpi > 0 ? hostDpi : MIN_DPI;
+    CarSurfaceMetrics.setHostDpi(dpi);
+    return new Fit(width, height, dpi, 1f);
   }
 
   public static float toRender(float hostPx, float inputScale)

@@ -22,10 +22,28 @@ public class TrackRecorder
   @Nullable
   public static native ElevationInfo nativeGetElevationInfo();
 
+  private static boolean sOfferColorForSavedTrack;
+
   /** Stops the recording. Returns {@code true} when it creates a track. The file is written asynchronously. */
   public static boolean saveAndStop()
   {
-    return nativeSaveTrackRecordingWithName("");
+    sOfferColorForSavedTrack = true;
+    final boolean saved = nativeSaveTrackRecordingWithName("");
+    if (!saved)
+      sOfferColorForSavedTrack = false;
+    return saved;
+  }
+
+  public static boolean hasSavedTrackColorOffer()
+  {
+    return sOfferColorForSavedTrack;
+  }
+
+  public static boolean consumeSavedTrackColorOffer()
+  {
+    final boolean offer = sOfferColorForSavedTrack;
+    sOfferColorForSavedTrack = false;
+    return offer;
   }
 
   public interface TrackRecordingUpdateHandler

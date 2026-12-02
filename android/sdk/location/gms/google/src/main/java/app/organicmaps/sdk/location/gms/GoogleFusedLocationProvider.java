@@ -6,10 +6,14 @@ import static android.Manifest.permission.ACCESS_FINE_LOCATION;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.location.Location;
+import android.location.LocationManager;
 import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.RequiresPermission;
+import androidx.core.location.LocationListenerCompat;
+import androidx.core.location.LocationManagerCompat;
+import androidx.core.location.LocationRequestCompat;
 import app.organicmaps.sdk.location.BaseLocationProvider;
 import app.organicmaps.sdk.location.LocationUtils;
 import app.organicmaps.sdk.util.concurrency.UiThread;
@@ -40,6 +44,10 @@ class GoogleFusedLocationProvider extends BaseLocationProvider
   private final Context mContext;
   @Nullable
   private GoogleLocationCallback mCallback;
+  @Nullable
+  private LocationManager mLocationManager;
+  @Nullable
+  private LocationListenerCompat mGpsListener;
 
   private class GoogleLocationCallback extends LocationCallback
   {
@@ -101,7 +109,11 @@ class GoogleFusedLocationProvider extends BaseLocationProvider
             .setGranularity(Granularity.GRANULARITY_PERMISSION_LEVEL)
             // Sets the maximum age of an initial historical location delivered for this request.
             .setMaxUpdateAgeMillis(60 * 60 * 1000L) // 1 hour
+            .setMinUpdateIntervalMillis(interval)
+            .setMinUpdateDistanceMeters(0f)
+            .setMaxUpdateDelayMillis(0L)
             .build();
+    startSatelliteGps(interval);
 
     LocationSettingsRequest.Builder builder = new LocationSettingsRequest.Builder();
     builder.addLocationRequest(locationRequest);
@@ -178,10 +190,66 @@ class GoogleFusedLocationProvider extends BaseLocationProvider
     mListener.onFusedLocationFailure();
   }
 
+  /**
+   * Fused is the primary stream. Raw GPS is requested as well so a satellite fix is not dropped when the fused
+   * provider batches or stalls. LocationHelper keeps the fresher accurate sample.
+   */
+  @RequiresPermission(anyOf = {ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION})
+  private void startSatelliteGps(long interval)
+  {
+    stopSatelliteGps();
+    if (!LocationUtils.checkFineLocationPermission(mContext))
+      return;
+    final Object service = mContext.getSystemService(Context.LOCATION_SERVICE);
+    if (!(service instanceof LocationManager locationManager))
+      return;
+    if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER))
+      return;
+
+    final LocationListenerCompat listener = new LocationListenerCompat() {
+      @Override
+      public void onLocationChanged(@NonNull Location location)
+      {
+        if (mGpsListener == this)
+          mListener.onLocationChanged(location);
+      }
+    };
+    final LocationRequestCompat request = new LocationRequestCompat.Builder(interval)
+                                              .setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY)
+                                              .setMinUpdateIntervalMillis(interval)
+                                              .setMinUpdateDistanceMeters(0f)
+                                              .setMaxUpdateDelayMillis(0L)
+                                              .build();
+    mLocationManager = locationManager;
+    mGpsListener = listener;
+    try
+    {
+      LocationManagerCompat.requestLocationUpdates(locationManager, LocationManager.GPS_PROVIDER, request, listener,
+                                                   Looper.getMainLooper());
+    }
+    catch (SecurityException | IllegalArgumentException error)
+    {
+      mGpsListener = null;
+      mLocationManager = null;
+      Logger.w(TAG, "GPS provider was not started: " + error);
+    }
+  }
+
+  private void stopSatelliteGps()
+  {
+    final LocationListenerCompat listener = mGpsListener;
+    final LocationManager locationManager = mLocationManager;
+    mGpsListener = null;
+    mLocationManager = null;
+    if (listener != null && locationManager != null)
+      LocationManagerCompat.removeUpdates(locationManager, listener);
+  }
+
   @Override
   protected void stop()
   {
     Logger.d(TAG);
+    stopSatelliteGps();
     final GoogleLocationCallback callback = mCallback;
     mCallback = null;
     if (callback != null)

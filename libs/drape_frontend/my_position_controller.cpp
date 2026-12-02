@@ -804,6 +804,12 @@ void MyPositionController::AnimateArrow(ArrowPose const & oldPose, ScreenBase co
   }
 
   m_animationSystem.HoldArrowPose(oldPose);
+  // Glide across the gap since the previous fix, but don't trail it by the full camera ease.
+  double duration = kArrowFollowAnimationTimeSec;
+  double const sinceLastFix = m_updateLocationTimer.ElapsedSeconds();
+  if (sinceLastFix > duration)
+    duration = std::min(sinceLastFix, kCameraAnimationTimeSec);
+
   if (m_listener && IsModeChangeViewport() && !m_needBlockAnimation)
   {
     m_arrowTarget = target;
@@ -811,7 +817,7 @@ void MyPositionController::AnimateArrow(ArrowPose const & oldPose, ScreenBase co
   }
 
   m_arrowTarget.reset();
-  m_animationSystem.AnimateArrowTo(target, AnimationClock::now(), kCameraAnimationTimeSec);
+  m_animationSystem.AnimateArrowTo(target, AnimationClock::now(), duration);
 }
 
 void MyPositionController::EnablePerspectiveInRouting(bool enablePerspective)
