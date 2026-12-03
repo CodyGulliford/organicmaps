@@ -31,6 +31,8 @@ public final class Config
   private static final String KEY_DOWNLOADER_AUTO = "AutoDownloadEnabled";
   private static final String KEY_PREF_ZOOM_BUTTONS = "ZoomButtonsEnabled";
   private static final String KEY_PREF_AA_SELECT_MAP_POINTS = "AndroidAutoSelectMapPoints";
+  /** 0 far, 1 medium, 2 close. */
+  private static final String KEY_PREF_CHASE_ZOOM = "AndroidAutoChaseZoom";
   static final String KEY_PREF_STATISTICS = "StatisticsEnabled";
   private static final String KEY_PREF_USE_GS = "UseGoogleServices";
 
@@ -190,6 +192,24 @@ public final class Config
   public static void setAndroidAutoMapPointSelectionEnabled(boolean enabled)
   {
     setBool(KEY_PREF_AA_SELECT_MAP_POINTS, enabled);
+  }
+
+  /** 0 far, 1 medium, 2 close. Medium when nothing has been saved. */
+  public static int getChaseZoom()
+  {
+    int index = getInt(KEY_PREF_CHASE_ZOOM, 1);
+    if (index < 0 || index > 2)
+      index = 1;
+    return index;
+  }
+
+  public static void setChaseZoom(int index)
+  {
+    if (index < 0)
+      index = 0;
+    if (index > 2)
+      index = 2;
+    setInt(KEY_PREF_CHASE_ZOOM, index);
   }
 
   public static boolean showZoomButtons()

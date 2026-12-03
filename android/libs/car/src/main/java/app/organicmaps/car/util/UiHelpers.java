@@ -1,9 +1,15 @@
 package app.organicmaps.car.util;
 
+import static android.Manifest.permission.ACCESS_COARSE_LOCATION;
+import static android.Manifest.permission.ACCESS_FINE_LOCATION;
+
+import android.content.Intent;
+import android.provider.Settings;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.car.app.CarContext;
+import androidx.car.app.CarToast;
 import androidx.car.app.OnScreenResultListener;
 import androidx.car.app.Screen;
 import androidx.car.app.model.Action;
@@ -28,6 +34,7 @@ import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.location.LocationUtils;
 import app.organicmaps.sdk.location.TrackRecordingHost;
 import app.organicmaps.utils.Utils;
+import java.util.Arrays;
 import java.util.Calendar;
 
 public final class UiHelpers
@@ -114,10 +121,33 @@ public final class UiHelpers
         .setIcon(icon.build())
         .setOnClickListener(() -> {
           MapPerspective.toggle();
+          if (MapPerspective.isOn())
+            promptTracking(context);
           if (onChanged != null)
             onChanged.run();
         })
         .build();
+  }
+
+  private static void promptTracking(@NonNull CarContext context)
+  {
+    final boolean fine = LocationUtils.checkFineLocationPermission(context);
+    final boolean locationOn = LocationUtils.areLocationServicesTurnedOn(context);
+    if (fine && locationOn)
+      return;
+    if (!fine)
+    {
+      CarToast.makeText(context, R.string.aa_precise_location, CarToast.LENGTH_LONG).show();
+      context.requestPermissions(Arrays.asList(ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION),
+                                 (granted, rejected) -> {});
+    }
+    if (!locationOn)
+    {
+      CarToast.makeText(context, R.string.aa_location_services, CarToast.LENGTH_LONG).show();
+      final Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      context.startActivity(intent);
+    }
   }
 
   /**

@@ -44,6 +44,8 @@ public:
   void Enable3dMode();
   /// Tilt used when the current zoom is too wide for the automatic navigation angle.
   void EnableFixedPerspective();
+  /// Fixed chase pitch. Does not follow the speed-based automatic tilt.
+  void SetChasePerspective();
   void SetRotationIn3dMode(double rotationAngle);
   void Disable3dMode();
 

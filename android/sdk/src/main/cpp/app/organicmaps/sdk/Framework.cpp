@@ -456,6 +456,11 @@ void Framework::SetAutoPerspective(bool enabled)
   m_work.SetAutoPerspective(enabled);
 }
 
+void Framework::SetChaseZoom(int index, bool reapply)
+{
+  m_work.SetChaseZoom(index, reapply);
+}
+
 void Framework::SetFrameBudget(double secondsPerFrame)
 {
   df::SetFrameBudgetSeconds(secondsPerFrame);
@@ -1637,6 +1642,11 @@ JNIEXPORT jlong Java_app_organicmaps_sdk_Framework_nativeGetSunsetTime(JNIEnv * 
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetAutoPerspective(JNIEnv *, jclass, jboolean enabled)
 {
   g_framework->SetAutoPerspective(static_cast<bool>(enabled));
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSetChaseZoom(JNIEnv *, jclass, jint index, jboolean reapply)
+{
+  g_framework->SetChaseZoom(static_cast<int>(index), static_cast<bool>(reapply));
 }
 
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeSet3dMode(JNIEnv * env, jclass, jboolean allow,

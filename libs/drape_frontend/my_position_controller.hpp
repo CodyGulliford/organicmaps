@@ -25,6 +25,10 @@ class AnimationSystem;
 
 class DrapeNotifier;
 
+/// 0 far, 1 medium, 2 close. The chase camera reads this on the render thread.
+void SetChaseZoomIndex(int index);
+int ChaseZoomLevel();
+
 class MyPositionController
 {
 public:

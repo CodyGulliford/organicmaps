@@ -1,11 +1,16 @@
 package app.organicmaps.car;
 
+import static android.Manifest.permission.ACCESS_COARSE_LOCATION;
+import static android.Manifest.permission.ACCESS_FINE_LOCATION;
+
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.location.Location;
+import android.provider.Settings;
 import androidx.annotation.CallSuper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.car.app.CarToast;
 import androidx.car.app.Screen;
 import androidx.car.app.ScreenManager;
 import androidx.car.app.Session;
@@ -39,6 +44,7 @@ import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.sdk.util.log.Logger;
 import app.organicmaps.sdk.widget.placepage.PlacePageData;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Queue;
 
@@ -189,6 +195,7 @@ public abstract class CarAppSessionBase
     if (mDisplayManager.isCarDisplayUsed())
     {
       ThemeUtils.update(getCarContext(), mSurfaceRenderer.isRenderingActive());
+      ensureTrackingRequirements();
       mMapsReadiness.runWhenReady(mCarDisplayWhenReady);
     }
     if (!mPendingIntents.isEmpty())
@@ -278,6 +285,36 @@ public abstract class CarAppSessionBase
     final Screen screen = mScreenManager.getTop();
     if (screen instanceof BaseMapScreen)
       screen.invalidate();
+  }
+
+  /**
+   * Precise location and the system location switch cannot be turned on silently. Ask once per car session when
+   * either is missing. The 3D chase camera uses the same fix.
+   */
+  private boolean mAskedForTracking;
+
+  private void ensureTrackingRequirements()
+  {
+    final boolean fine = LocationUtils.checkFineLocationPermission(getCarContext());
+    final boolean locationOn = LocationUtils.areLocationServicesTurnedOn(getCarContext());
+    if (fine && locationOn)
+      return;
+    if (mAskedForTracking)
+      return;
+    mAskedForTracking = true;
+    if (!fine)
+    {
+      CarToast.makeText(getCarContext(), R.string.aa_precise_location, CarToast.LENGTH_LONG).show();
+      getCarContext().requestPermissions(Arrays.asList(ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION),
+                                         (granted, rejected) -> {});
+    }
+    if (!locationOn)
+    {
+      CarToast.makeText(getCarContext(), R.string.aa_location_services, CarToast.LENGTH_LONG).show();
+      final Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      getCarContext().startActivity(intent);
+    }
   }
 
   /**

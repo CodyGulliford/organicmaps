@@ -303,6 +303,14 @@ void Navigator::EnableFixedPerspective()
   m_Screen.ApplyPerspective(kAngle, kAngle, m_Screen.GetAngleFOV());
 }
 
+void Navigator::SetChasePerspective()
+{
+  // Steep enough to look along the road from behind the arrow, and not recomputed when the zoom changes.
+  double constexpr kChasePitch = math::DegToRad(55.0);
+  m_Screen.SetAutoPerspective(false);
+  m_Screen.ApplyPerspective(kChasePitch, kChasePitch, m_Screen.GetAngleFOV());
+}
+
 void Navigator::SetRotationIn3dMode(double rotationAngle)
 {
   m_Screen.SetRotationAngle(rotationAngle);

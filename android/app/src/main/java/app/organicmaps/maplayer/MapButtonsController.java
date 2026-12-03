@@ -3,16 +3,20 @@ package app.organicmaps.maplayer;
 import android.animation.ArgbEvaluator;
 import android.animation.ObjectAnimator;
 import android.content.Context;
+import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
-import android.content.res.ColorStateList;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
@@ -32,6 +36,7 @@ import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.MapPerspective;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.downloader.UpdateInfo;
+import app.organicmaps.sdk.location.LocationUtils;
 import app.organicmaps.sdk.location.TrackRecorder;
 import app.organicmaps.sdk.maplayer.isolines.IsolinesManager;
 import app.organicmaps.sdk.maplayer.subway.SubwayManager;
@@ -205,8 +210,29 @@ public class MapButtonsController extends Fragment
     mPerspectiveButton.setOnClickListener(v -> {
       MapPerspective.toggle();
       refreshPerspectiveButton();
+      if (MapPerspective.isOn())
+        promptPreciseLocation(v.getContext());
     });
     refreshPerspectiveButton();
+  }
+
+  private static void promptPreciseLocation(@NonNull Context context)
+  {
+    if (!LocationUtils.areLocationServicesTurnedOn(context))
+    {
+      Toast.makeText(context, R.string.location_services_required, Toast.LENGTH_LONG).show();
+      final Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      context.startActivity(intent);
+      return;
+    }
+    if (LocationUtils.checkFineLocationPermission(context))
+      return;
+    Toast.makeText(context, R.string.precise_location_required, Toast.LENGTH_LONG).show();
+    final Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+    intent.setData(Uri.fromParts("package", context.getPackageName(), null));
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    context.startActivity(intent);
   }
 
   private void refreshPerspectiveButton()

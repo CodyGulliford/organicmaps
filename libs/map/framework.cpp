@@ -23,6 +23,7 @@
 #include "drape_frontend/clip_splines_builder.hpp"
 #include "drape_frontend/color_constants.hpp"
 #include "drape_frontend/gps_track_point.hpp"
+#include "drape_frontend/my_position_controller.hpp"
 #include "drape_frontend/relations_draw_info.hpp"
 #include "drape_frontend/tile_key.hpp"
 #include "drape_frontend/visual_params.hpp"
@@ -3165,6 +3166,13 @@ void Framework::SetAutoPerspective(bool enabled)
 {
   if (m_drapeEngine != nullptr)
     m_drapeEngine->SetAutoPerspective(enabled);
+}
+
+void Framework::SetChaseZoom(int index, bool reapply)
+{
+  df::SetChaseZoomIndex(index);
+  if (reapply && m_drapeEngine != nullptr)
+    m_drapeEngine->SetAutoPerspective(true);
 }
 
 void Framework::Allow3dMode(bool allow3d, bool allow3dBuildings)

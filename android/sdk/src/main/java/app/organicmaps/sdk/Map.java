@@ -86,8 +86,11 @@ public final class Map
 
   private static int sCurrentDpi = 0;
 
-  /** Car surfaces render at the display rate so the position arrow can interpolate every frame. */
-  private static final double CAR_FRAME_BUDGET_SEC = 1.0 / 60.0;
+  /**
+   * 30 fps on the car surface. 60 fps made the head unit encode a full-resolution frame twice as often,
+   * and that queue is what made the picture late. The arrow still moves on every presented frame.
+   */
+  private static final double CAR_FRAME_BUDGET_SEC = 1.0 / 30.0;
 
   /**
    * Creates a low-level surface controller for the given display type.
@@ -339,11 +342,15 @@ public final class Map
 
   public static void zoomIn()
   {
+    if (MapPerspective.stepZoom(true))
+      return;
     nativeScalePlus();
   }
 
   public static void zoomOut()
   {
+    if (MapPerspective.stepZoom(false))
+      return;
     nativeScaleMinus();
   }
 
@@ -356,6 +363,15 @@ public final class Map
    */
   public static void onScale(double factor, double focusX, double focusY, boolean isAnim)
   {
+    // A pinch must not change the locked chase distance. A double-tap (factor 2 or 1/2) steps one preset.
+    if (MapPerspective.isOn())
+    {
+      if (factor >= 2.0)
+        MapPerspective.stepZoom(true);
+      else if (factor > 0.0 && factor <= 0.5)
+        MapPerspective.stepZoom(false);
+      return;
+    }
     nativeOnScale(factor, focusX, focusY, isAnim);
   }
 

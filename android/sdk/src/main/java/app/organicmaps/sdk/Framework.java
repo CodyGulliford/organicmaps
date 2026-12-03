@@ -436,6 +436,9 @@ public class Framework
    */
   public static native void nativeSetAutoPerspective(boolean enabled);
 
+  /** 0 far, 1 medium, 2 close. {@code reapply} updates a chase camera that is already on. */
+  public static native void nativeSetChaseZoom(int index, boolean reapply);
+
   public static native boolean nativeGetAutoZoomEnabled();
   public static native void nativeSetAutoZoomEnabled(boolean enabled);
 

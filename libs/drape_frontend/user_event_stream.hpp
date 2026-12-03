@@ -425,6 +425,8 @@ public:
   explicit UserEventStream(AnimationSystem & animationSystem);
 
   void AddEvent(drape_ptr<UserEvent> && event);
+  /// Applies the locked chase pitch, or flattens the camera. Safe on the render thread.
+  void ApplyPerspective(bool enabled);
   ScreenBase const & ProcessEvents(bool & modelViewChanged, bool & viewportChanged, bool & activeFrame,
                                    AnimationClock::time_point now);
   ScreenBase const & GetCurrentScreen() const;

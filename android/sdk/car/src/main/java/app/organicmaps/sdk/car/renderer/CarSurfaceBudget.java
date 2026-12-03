@@ -16,8 +16,11 @@ public final class CarSurfaceBudget
   /** mdpi. Used only when the host does not report a dpi. */
   public static final int MIN_DPI = 160;
 
-  /** The car surface is vsync-limited at the display rate so the position arrow can move each frame. */
-  public static final float FRAME_RATE_HZ = 60f;
+  /**
+   * 30 fps. The head unit encodes this surface; 60 fps at the full display size queued frames and the
+   * picture arrived late. 30 is still enough for the arrow to move smoothly.
+   */
+  public static final float FRAME_RATE_HZ = 30f;
 
   public static final class Fit
   {

@@ -8,6 +8,7 @@
 #include "drape_frontend/user_event_stream.hpp"
 #include "drape_frontend/visual_params.hpp"
 
+#include "geometry/angles.hpp"
 #include "geometry/mercator.hpp"
 
 #include "platform/measurement_utils.hpp"
@@ -16,7 +17,9 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
+#include <cmath>
 
 namespace df
 {
@@ -38,6 +41,21 @@ std::chrono::seconds constexpr kAutoZoomPause(10);
 int const kZoomThreshold = 10;
 int const kMaxScaleZoomLevel = 16;
 int const kDefaultAutoZoom = 16;
+// Far, medium, close. Metres-per-pixel comes from these zoom levels and does not follow speed.
+int constexpr kChaseZoomLevels[] = {16, 17, 18};
+
+double SmoothBearing(double current, double target)
+{
+  // A fraction of the turn, so a noisy fix does not swing the chase camera.
+  double constexpr kAlpha = 0.45;
+  double const delta = ang::GetShortestDistance(current, target);
+  double result = current + delta * kAlpha;
+  double const circle = 2.0 * math::pi;
+  result = std::fmod(result, circle);
+  if (result < 0.0)
+    result += circle;
+  return result;
+}
 double const kUnknownAutoZoom = -1.0;
 
 inline int GetZoomLevel(ScreenBase const & screen)
@@ -119,6 +137,30 @@ bool IsModeChangeViewport(location::EMyPositionMode mode)
   return mode == location::Follow || mode == location::FollowAndRotate;
 }
 }  // namespace
+
+namespace
+{
+std::atomic<int> g_chaseZoomIndex{1};
+}  // namespace
+
+void SetChaseZoomIndex(int index)
+{
+  if (index < 0)
+    index = 0;
+  if (index > 2)
+    index = 2;
+  g_chaseZoomIndex.store(index);
+}
+
+int ChaseZoomLevel()
+{
+  int index = g_chaseZoomIndex.load();
+  if (index < 0)
+    index = 0;
+  if (index > 2)
+    index = 2;
+  return kChaseZoomLevels[index];
+}
 
 MyPositionController::MyPositionController(Params && params, ref_ptr<DrapeNotifier> notifier,
                                            AnimationSystem & animationSystem)
@@ -515,6 +557,13 @@ void MyPositionController::OnLocationUpdate(location::GpsInfo const & info, bool
 
   m_isPositionAssigned = true;
 
+  // The chase view stays on the arrow. Panning is given back on the next fix.
+  if (m_enablePerspectiveInRouting && m_mode != location::FollowAndRotate)
+  {
+    ChangeMode(location::FollowAndRotate);
+    m_isDirtyViewport = true;
+  }
+
   if (m_listener != nullptr)
     m_listener->PositionChanged(Position(), IsModeHasPosition());
 
@@ -543,7 +592,8 @@ void MyPositionController::OnCompassUpdate(location::CompassInfo const & info, S
 {
   m_isCompassAvailable = true;
 
-  if (m_isArrowGluedInRouting && IsInRouting())
+  // The chase camera follows the smoothed course, not the compass, which swings when the car is slow.
+  if (m_enablePerspectiveInRouting || (m_isArrowGluedInRouting && IsInRouting()))
     return;
 
   if (m_lastGPSBearingTimer.ElapsedSeconds() < kGpsBearingLifetimeSec)
@@ -562,7 +612,11 @@ void MyPositionController::OnCompassUpdate(location::CompassInfo const & info, S
 
 bool MyPositionController::UpdateViewportWithAutoZoom()
 {
-  double const autoScale = m_enablePerspectiveInRouting ? m_autoScale3d : m_autoScale2d;
+  // The chase distance is one of the three presets. Speed must not zoom the camera.
+  if (m_enablePerspectiveInRouting)
+    return false;
+
+  double const autoScale = m_autoScale2d;
   if (autoScale <= 0.0 || m_mode != location::FollowAndRotate || !m_isInRouting || !m_enableAutoZoomInRouting ||
       m_autoZoomBlockedUntil)
     return false;
@@ -643,6 +697,8 @@ bool MyPositionController::AlmostCurrentAzimut(double azimut) const
 
 void MyPositionController::SetDirection(double bearing)
 {
+  if (m_enablePerspectiveInRouting && m_isDirectionAssigned)
+    bearing = SmoothBearing(m_drawDirection, bearing);
   m_drawDirection = bearing;
   m_isDirectionAssigned = true;
 }
@@ -749,6 +805,13 @@ void MyPositionController::UpdateViewport(int zoomLevel)
   if (IsWaitingForLocation() || m_needBlockAnimation)
     return;
 
+  if (m_enablePerspectiveInRouting)
+  {
+    // Arrow low on the screen, view straight ahead, preset zoom. The offset does not depend on speed.
+    ChangeModelView(m_position, m_drawDirection, GetRoutingRotationPixelCenter(), ChaseZoomLevel());
+    return;
+  }
+
   if (m_mode == location::Follow)
   {
     ChangeModelView(m_position, zoomLevel);
@@ -824,7 +887,24 @@ void MyPositionController::EnablePerspectiveInRouting(bool enablePerspective)
 {
   m_enablePerspectiveInRouting = enablePerspective;
   m_lastAutoScale = 0.0;
-  m_isDirtyAutoZoom = true;
+  m_isDirtyAutoZoom = false;
+  if (!enablePerspective)
+  {
+    // Leave route-following aimed along the road. Browsing returns to a north-up flat map.
+    if (!m_isInRouting && m_isPositionAssigned && m_mode == location::FollowAndRotate)
+    {
+      ChangeMode(location::Follow);
+      ChangeModelView(m_position, 0.0, m_visiblePixelRect.Center(), kDoNotChangeZoom);
+    }
+    return;
+  }
+  if (!m_isPositionAssigned)
+    return;
+  // Keep the camera on the arrow. A pan is pulled back on the next fix.
+  if (m_mode != location::FollowAndRotate)
+    ChangeMode(location::FollowAndRotate);
+  m_enableAutoZoomInRouting = false;
+  UpdateViewport(ChaseZoomLevel());
 }
 
 void MyPositionController::EnableAutoZoomInRouting(bool enableAutoZoom)
@@ -858,8 +938,16 @@ void MyPositionController::DeactivateRouting()
 
     m_isDirectionAssigned = m_isCompassAvailable && m_isDirectionAssigned;
 
-    ChangeMode(location::Follow);
-    ChangeModelView(m_position, 0.0, m_visiblePixelRect.Center(), kDoNotChangeZoom);
+    if (m_enablePerspectiveInRouting)
+    {
+      ChangeMode(location::FollowAndRotate);
+      UpdateViewport(ChaseZoomLevel());
+    }
+    else
+    {
+      ChangeMode(location::Follow);
+      ChangeModelView(m_position, 0.0, m_visiblePixelRect.Center(), kDoNotChangeZoom);
+    }
   }
 }
 

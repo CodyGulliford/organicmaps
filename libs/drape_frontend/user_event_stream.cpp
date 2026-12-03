@@ -552,23 +552,21 @@ void UserEventStream::SetFollowAndRotate(m2::PointD const & userPos, m2::PointD 
   SetScreen(target, isAnim ? duration : 0.0, arrowTarget, MapAnimation::Type::Camera, pixelPos);
 }
 
-void UserEventStream::SetAutoPerspective(bool isAutoPerspective, bool forceVisibleTilt)
+void UserEventStream::ApplyPerspective(bool enabled)
+{
+  SetAutoPerspective(enabled, true /* forceVisibleTilt */);
+}
+
+void UserEventStream::SetAutoPerspective(bool isAutoPerspective, bool /* forceVisibleTilt */)
 {
   if (isAutoPerspective)
   {
-    m_navigator.Enable3dMode();
-    if (forceVisibleTilt && !m_navigator.Screen().isPerspective())
-    {
-      // Keep the fixed angle. Turning auto-perspective back on would recompute a zero angle.
-      m_navigator.EnableFixedPerspective();
-      return;
-    }
+    // Locked chase pitch. Automatic perspective would raise and lower the camera as the zoom changes.
+    m_navigator.SetChasePerspective();
+    return;
   }
-  else
-  {
-    m_navigator.Disable3dMode();
-  }
-  m_navigator.SetAutoPerspective(isAutoPerspective);
+  m_navigator.Disable3dMode();
+  m_navigator.SetAutoPerspective(false);
 }
 
 double UserEventStream::KeepZoomDuration(double duration, double targetScale) const

@@ -1,6 +1,7 @@
 package app.organicmaps.sdk;
 
 import app.organicmaps.sdk.routing.RoutingController;
+import app.organicmaps.sdk.util.Config;
 
 /**
  * Session toggle between the tilted navigation camera and a flat 2D map.
@@ -48,10 +49,34 @@ public final class MapPerspective
       sOn = false;
   }
 
+  /**
+   * While the 3D chase view is on, the zoom buttons step far, medium, and close instead of free-zooming.
+   * @return true when the 3D view consumed the zoom
+   */
+  public static boolean stepZoom(boolean closer)
+  {
+    if (!isOn())
+      return false;
+    int next = Config.getChaseZoom() + (closer ? 1 : -1);
+    if (next < 0)
+      next = 0;
+    if (next > 2)
+      next = 2;
+    if (next != Config.getChaseZoom())
+    {
+      Config.setChaseZoom(next);
+      if (Map.isEngineCreated())
+        Framework.nativeSetChaseZoom(next, true);
+    }
+    return true;
+  }
+
   private static void apply()
   {
-    if (Map.isEngineCreated())
-      Framework.nativeSetAutoPerspective(sOn);
+    if (!Map.isEngineCreated())
+      return;
+    Framework.nativeSetChaseZoom(Config.getChaseZoom(), false);
+    Framework.nativeSetAutoPerspective(sOn);
   }
 
   private static boolean savedPerspectiveAllowed()

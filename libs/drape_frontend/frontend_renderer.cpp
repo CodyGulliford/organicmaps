@@ -719,8 +719,9 @@ void FrontendRenderer::AcceptMessage(ref_ptr<Message> message)
     ref_ptr<SetAutoPerspectiveMessage> const msg = message;
     bool const enable = msg->IsEnabled();
     m_enablePerspectiveInNavigation = enable;
+    // Apply the pitch before the chase camera reads the screen.
+    m_userEventStream.ApplyPerspective(enable);
     m_myPositionController->EnablePerspectiveInRouting(enable);
-    AddUserEvent(make_unique_dp<SetAutoPerspectiveEvent>(enable, true /* forceVisibleTilt */));
     break;
   }
 
@@ -1216,10 +1217,14 @@ void FrontendRenderer::UpdateContextDependentResources()
 void FrontendRenderer::FollowRoute(int preferredZoomLevel, int preferredZoomLevelIn3d, bool enableAutoZoom,
                                    bool isArrowGlued)
 {
-  m_myPositionController->ActivateRouting(
-      !m_enablePerspectiveInNavigation ? preferredZoomLevel : preferredZoomLevelIn3d, enableAutoZoom, isArrowGlued);
+  // Pitch first, so the follow camera copies a screen that is already locked behind the arrow.
+  if (m_enablePerspectiveInNavigation)
+    m_userEventStream.ApplyPerspective(true);
 
-  AddUserEvent(make_unique_dp<SetAutoPerspectiveEvent>(m_enablePerspectiveInNavigation));
+  int const zoom = m_enablePerspectiveInNavigation ? ChaseZoomLevel() : preferredZoomLevel;
+  bool const autoZoom = m_enablePerspectiveInNavigation ? false : enableAutoZoom;
+  m_myPositionController->ActivateRouting(zoom, autoZoom, isArrowGlued);
+  (void)preferredZoomLevelIn3d;
 
   m_routeRenderer->SetFollowingEnabled(true);
   CHECK(m_context != nullptr, ());
