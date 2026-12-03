@@ -18,6 +18,7 @@ import app.organicmaps.car.util.ThemeUtils;
 import app.organicmaps.car.util.UiHelpers;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.OrganicMaps;
+import app.organicmaps.sdk.car.renderer.CarSurfaceBudget;
 import app.organicmaps.sdk.car.renderer.Renderer;
 import app.organicmaps.sdk.car.screens.BaseMapScreen;
 import app.organicmaps.sdk.util.Config;
@@ -69,6 +70,10 @@ public class SettingsScreen extends BaseMapScreen
     items.add(createRoutingOptionsItem());
     items.add(createSharedPrefsToggle(R.string.aa_select_map_points, Config::isAndroidAutoMapPointSelectionEnabled,
                                       Config::setAndroidAutoMapPointSelectionEnabled));
+    items.add(createSharedPrefsToggle(R.string.aa_reduce_quality, Config::isCarImageQualityReduced, enabled -> {
+      Config.setCarImageQualityReduced(enabled);
+      CarSurfaceBudget.requestRelayout();
+    }));
     items.add(create3dBuildingsItem());
     items.add(createSharedPrefsToggle(R.string.big_font, Config::isLargeFontsSize, Config::setLargeFontsSize));
     items.add(createHelpItem());

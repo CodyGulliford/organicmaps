@@ -53,6 +53,7 @@ using namespace std::placeholders;
 namespace
 {
 std::atomic<double> g_frameBudgetSec{0.0};
+std::atomic<bool> g_carSurface{false};
 }  // namespace
 
 void SetFrameBudgetSeconds(double secondsPerFrame)
@@ -60,6 +61,16 @@ void SetFrameBudgetSeconds(double secondsPerFrame)
   if (secondsPerFrame < 0.0)
     secondsPerFrame = 0.0;
   g_frameBudgetSec.store(secondsPerFrame, std::memory_order_relaxed);
+}
+
+void SetCarSurfaceActive(bool active)
+{
+  g_carSurface.store(active, std::memory_order_relaxed);
+}
+
+bool IsCarSurfaceActive()
+{
+  return g_carSurface.load(std::memory_order_relaxed);
 }
 
 namespace
@@ -1665,7 +1676,7 @@ void FrontendRenderer::Render2dLayer(ScreenBase const & modelView)
 void FrontendRenderer::PreRender3dLayer(ScreenBase const & modelView)
 {
   TRACE_SECTION("[drape] PreRender3dLayer");
-  if (!m_buildingsFramebuffer->IsSupported())
+  if (IsCarSurfaceActive() || !m_buildingsFramebuffer->IsSupported())
     return;
 
   RenderLayer & layer = m_layers[static_cast<size_t>(DepthLayer::Geometry3dLayer)];
@@ -1686,6 +1697,8 @@ void FrontendRenderer::PreRender3dLayer(ScreenBase const & modelView)
 void FrontendRenderer::Render3dLayer(ScreenBase const & modelView)
 {
   TRACE_SECTION("[drape] Render3dLayer");
+  if (IsCarSurfaceActive())
+    return;
   RenderLayer & layer = m_layers[static_cast<size_t>(DepthLayer::Geometry3dLayer)];
   if (layer.m_renderGroups.empty())
     return;
@@ -1865,6 +1878,14 @@ void FrontendRenderer::RenderFrame()
   DrapeMeasurerGuard drapeMeasurerGuard;
 
   CHECK(m_context != nullptr, ());
+  static bool carSurfaceApplied = false;
+  bool const carSurface = IsCarSurfaceActive();
+  if (carSurface != carSurfaceApplied)
+  {
+    carSurfaceApplied = carSurface;
+    CheckIsometryMinScale(m_userEventStream.GetCurrentScreen());
+    m_forceUpdateScene = true;
+  }
   if (!m_context->Validate())
   {
     m_frameData.m_forceFullRedrawNextFrame = true;
@@ -2198,7 +2219,7 @@ void FrontendRenderer::DisablePerspective()
 void FrontendRenderer::CheckIsometryMinScale(ScreenBase const & screen)
 {
   bool const isScaleAllowableIn3d = IsScaleAllowableIn3d(GetCurrentZoom());
-  bool const isIsometry = m_enable3dBuildings && !m_choosePositionMode && isScaleAllowableIn3d;
+  bool const isIsometry = m_enable3dBuildings && !IsCarSurfaceActive() && !m_choosePositionMode && isScaleAllowableIn3d;
   if (m_isIsometry != isIsometry)
   {
     m_isIsometry = isIsometry;

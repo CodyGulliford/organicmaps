@@ -118,6 +118,7 @@
     <string name="aa_track_needs_location">Location permission is needed to record a track</string>
     <string name="aa_track_nothing_to_save">Nothing to save</string>
     <string name="aa_select_map_points">Select map points by tapping</string>
+    <string name="aa_reduce_quality">Reduce image quality</string>
     <string name="aa_precise_location">Turn on precise location so the arrow and 3D view can follow the road.</string>
     <string name="aa_location_services">Turn on location so the map can follow you.</string>
 </resources>

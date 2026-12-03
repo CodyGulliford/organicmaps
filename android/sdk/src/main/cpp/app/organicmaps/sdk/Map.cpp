@@ -1,5 +1,8 @@
 #include "Framework.hpp"
 
+#include "drape/overlay_handle.hpp"
+#include "drape_frontend/frontend_renderer.hpp"
+
 #include "app/organicmaps/sdk/core/jni_helper.hpp"
 
 #include "app/organicmaps/sdk/platform/AndroidPlatform.hpp"
@@ -37,6 +40,13 @@ JNIEXPORT jboolean Java_app_organicmaps_sdk_Map_nativeIsEngineCreated(JNIEnv *, 
 JNIEXPORT void Java_app_organicmaps_sdk_Map_nativeUpdateEngineDpi(JNIEnv *, jclass, jint dpi)
 {
   return g_framework->UpdateDpi(dpi);
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_Map_nativeSetCarSurface(JNIEnv *, jclass, jboolean active)
+{
+  bool const car = static_cast<bool>(active);
+  df::SetCarSurfaceActive(car);
+  dp::SetSparseCarLabels(car);
 }
 
 JNIEXPORT void Java_app_organicmaps_sdk_Map_nativeSetFrameBudget(JNIEnv *, jclass, jdouble secondsPerFrame)

@@ -33,6 +33,7 @@ public final class Config
   private static final String KEY_PREF_AA_SELECT_MAP_POINTS = "AndroidAutoSelectMapPoints";
   /** 0 far, 1 medium, 2 close. */
   private static final String KEY_PREF_CHASE_ZOOM = "AndroidAutoChaseZoom";
+  private static final String KEY_PREF_AA_REDUCE_QUALITY = "AndroidAutoReduceImageQuality";
   static final String KEY_PREF_STATISTICS = "StatisticsEnabled";
   private static final String KEY_PREF_USE_GS = "UseGoogleServices";
 
@@ -210,6 +211,17 @@ public final class Config
     if (index > 2)
       index = 2;
     setInt(KEY_PREF_CHASE_ZOOM, index);
+  }
+
+  /** Off keeps the full head-unit pixel size. On renders about 0.75× and the car upscales it. */
+  public static boolean isCarImageQualityReduced()
+  {
+    return getBool(KEY_PREF_AA_REDUCE_QUALITY, false);
+  }
+
+  public static void setCarImageQualityReduced(boolean reduced)
+  {
+    setBool(KEY_PREF_AA_REDUCE_QUALITY, reduced);
   }
 
   public static boolean showZoomButtons()

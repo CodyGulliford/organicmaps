@@ -554,6 +554,8 @@ void UserEventStream::SetFollowAndRotate(m2::PointD const & userPos, m2::PointD 
 
 void UserEventStream::ApplyPerspective(bool enabled)
 {
+  // A chase animation must not finish after the tilt changes and put the old screen back.
+  m_animationSystem.CancelMapAnimation();
   SetAutoPerspective(enabled, true /* forceVisibleTilt */);
 }
 

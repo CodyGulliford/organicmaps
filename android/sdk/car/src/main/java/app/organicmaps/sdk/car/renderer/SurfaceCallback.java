@@ -14,6 +14,7 @@ import androidx.lifecycle.LifecycleOwner;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.location.LocationHelper;
+import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.log.Logger;
 import java.util.Objects;
 
@@ -43,6 +44,12 @@ final class SurfaceCallback extends SurfaceCallbackBase
   @Nullable
   private CarPresentation mPresentation;
 
+  private int mHostWidth;
+  private int mHostHeight;
+  private int mHostDpi;
+  @Nullable
+  private Surface mHostSurface;
+
   private int mCurrentSpeed = 0;
   @NonNull
   private String mSpeedUnits = "";
@@ -61,30 +68,17 @@ final class SurfaceCallback extends SurfaceCallbackBase
     mLocationHelper = locationHelper;
     mMapRenderingListener = mapRenderingListener;
     mDisplayManager = displayManager;
+    CarSurfaceBudget.setRelayout(this::relayout);
   }
 
   @Override
   public void onSurfaceAvailable(@NonNull SurfaceContainer surfaceContainer)
   {
-    final CarSurfaceBudget.Fit fit =
-        CarSurfaceBudget.fit(surfaceContainer.getWidth(), surfaceContainer.getHeight(), surfaceContainer.getDpi());
-    setInputScale(fit.inputScale);
-    limitFrameRate(surfaceContainer.getSurface());
-    Logger.d(TAG, "Surface available " + surfaceContainer + " rendering " + fit.width + "x" + fit.height + " @ "
-                      + fit.dpi + " dpi, input scale " + fit.inputScale);
-
-    if (mVirtualDisplay == null)
-    {
-      final DisplayManager displayManager = ContextCompat.getSystemService(mCarContext, DisplayManager.class);
-      mVirtualDisplay = Objects.requireNonNull(displayManager)
-                            .createVirtualDisplay(VIRTUAL_DISPLAY_NAME, fit.width, fit.height, fit.dpi,
-                                                  surfaceContainer.getSurface(), VIRTUAL_DISPLAY_FLAGS);
-    }
-    else
-    {
-      mVirtualDisplay.setSurface(surfaceContainer.getSurface());
-      mVirtualDisplay.resize(fit.width, fit.height, fit.dpi);
-    }
+    mHostWidth = surfaceContainer.getWidth();
+    mHostHeight = surfaceContainer.getHeight();
+    mHostDpi = surfaceContainer.getDpi();
+    mHostSurface = surfaceContainer.getSurface();
+    applyHostSurface();
 
     if (mPresentation == null)
       createPresentation();
@@ -106,11 +100,42 @@ final class SurfaceCallback extends SurfaceCallbackBase
     super.onStableAreaChanged(scaleToRender(stableArea));
   }
 
+  private void relayout()
+  {
+    if (mHostSurface == null)
+      return;
+    applyHostSurface();
+  }
+
+  private void applyHostSurface()
+  {
+    final CarSurfaceBudget.Fit fit =
+        CarSurfaceBudget.fit(mHostWidth, mHostHeight, mHostDpi, Config.isCarImageQualityReduced());
+    setInputScale(fit.inputScale);
+    limitFrameRate(mHostSurface);
+    Logger.d(TAG, "Surface " + mHostWidth + "x" + mHostHeight + " rendering " + fit.width + "x" + fit.height + " @ "
+                      + fit.dpi + " dpi, input scale " + fit.inputScale);
+
+    if (mVirtualDisplay == null)
+    {
+      final DisplayManager displayManager = ContextCompat.getSystemService(mCarContext, DisplayManager.class);
+      mVirtualDisplay = Objects.requireNonNull(displayManager)
+                            .createVirtualDisplay(VIRTUAL_DISPLAY_NAME, fit.width, fit.height, fit.dpi, mHostSurface,
+                                                  VIRTUAL_DISPLAY_FLAGS);
+    }
+    else
+    {
+      mVirtualDisplay.setSurface(mHostSurface);
+      mVirtualDisplay.resize(fit.width, fit.height, fit.dpi);
+    }
+  }
+
   private static void limitFrameRate(@Nullable Surface surface)
   {
     if (surface == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
       return;
-    surface.setFrameRate(CarSurfaceBudget.FRAME_RATE_HZ, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+    // Default compatibility: a late frame must not block the buffer queue the way a fixed source does.
+    surface.setFrameRate(CarSurfaceBudget.FRAME_RATE_HZ, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
   }
 
   @Override
@@ -125,6 +150,8 @@ final class SurfaceCallback extends SurfaceCallbackBase
 
   void destroy()
   {
+    CarSurfaceBudget.setRelayout(null);
+    mHostSurface = null;
     clearPresentation();
 
     if (mVirtualDisplay != null)

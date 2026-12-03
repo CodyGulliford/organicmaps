@@ -124,7 +124,21 @@ void GpsTrack::ScheduleTask()
           break;
 
         if (!m_backupPoints.empty() && Clock::now() >= m_nextBackup)
-          SaveBackup();
+        {
+          // Write the file without holding the mutex. AddPoint runs on the UI thread.
+          std::vector<location::GpsInfo> points;
+          points.swap(m_backupPoints);
+          ul.unlock();
+          bool const saved = m_storage.Append(points);
+          ul.lock();
+          if (m_threadExit)
+            break;
+          if (!saved)
+          {
+            m_backupPoints.insert(m_backupPoints.begin(), points.begin(), points.end());
+            m_nextBackup = Clock::now() + m_backupInterval;
+          }
+        }
       }
     });
   }

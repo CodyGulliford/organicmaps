@@ -36,8 +36,6 @@ public:
   // Then X + 2 * kExtrapolationPeriodMs and so on till
   // X + n * kExtrapolationPeriodMs <= kMaxExtrapolationTimeMs.
   static uint64_t constexpr kExtrapolationPeriodMs = 200;
-  // While prediction is on, step at frame rate so the arrow moves between GPS fixes.
-  static uint64_t constexpr kExtrapolationPeriodFastMs = 16;
 
   /// \param update is a function which is called with params according to extrapolated position.
   /// |update| will be called on gui thread.

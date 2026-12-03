@@ -19,16 +19,27 @@ public class CarSurfaceBudgetTest
   }
 
   @Test
-  public void wideHeadUnitKeepsHostPixelsAndDpi()
+  public void wideHeadUnitKeepsHostPixelsAndCapsEngineDpi()
   {
     // 1920x720 at a phone-like 480 dpi is a common Android Auto surface on a recent Galaxy.
     final CarSurfaceBudget.Fit fit = CarSurfaceBudget.fit(1920, 720, 480);
 
     assertEquals(1920, fit.width);
     assertEquals(720, fit.height);
-    assertEquals(480, fit.dpi);
+    assertEquals(CarSurfaceBudget.MAX_ENGINE_DPI, fit.dpi);
     assertEquals(1f, fit.inputScale, 0f);
-    assertEquals(480, CarSurfaceMetrics.hostDpiOr(160));
+    assertEquals(CarSurfaceBudget.MAX_ENGINE_DPI, CarSurfaceMetrics.hostDpiOr(160));
+  }
+
+  @Test
+  public void reducedQualityShrinksTheRenderedSurface()
+  {
+    final CarSurfaceBudget.Fit fit = CarSurfaceBudget.fit(1920, 720, 480, true);
+
+    assertEquals(1440, fit.width);
+    assertEquals(540, fit.height);
+    assertEquals(CarSurfaceBudget.MAX_ENGINE_DPI, fit.dpi);
+    assertEquals(1f / CarSurfaceBudget.REDUCED_QUALITY_SCALE, fit.inputScale, 0.001f);
   }
 
   @Test

@@ -9,6 +9,8 @@
 
 #include "base/math.hpp"
 
+#include <cmath>
+
 namespace df
 {
 double const kDefault3dScale = 1.0;
@@ -305,8 +307,11 @@ void Navigator::EnableFixedPerspective()
 
 void Navigator::SetChasePerspective()
 {
-  // Steep enough to look along the road from behind the arrow, and not recomputed when the zoom changes.
-  double constexpr kChasePitch = math::DegToRad(55.0);
+  // 36° stays well inside the projection. 55° makes the 3D plane about 10× larger and the
+  // corrective Move() then throws the map into a corner when the tilt is removed.
+  double constexpr kChasePitch = math::DegToRad(36.0);
+  if (m_Screen.isPerspective() && std::fabs(m_Screen.GetRotationAngle() - kChasePitch) < 1e-3)
+    return;
   m_Screen.SetAutoPerspective(false);
   m_Screen.ApplyPerspective(kChasePitch, kChasePitch, m_Screen.GetAngleFOV());
 }

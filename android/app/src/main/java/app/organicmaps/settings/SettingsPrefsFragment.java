@@ -20,6 +20,7 @@ import app.organicmaps.editor.ProfileActivity;
 import app.organicmaps.help.HelpActivity;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Router;
+import app.organicmaps.sdk.car.renderer.CarSurfaceBudget;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.editor.OsmOAuth;
 import app.organicmaps.sdk.editor.data.Language;
@@ -57,6 +58,7 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
     initMeasureUnitsPrefsCallbacks();
     initZoomPrefsCallbacks();
     initAndroidAutoMapPointSelectionPrefsCallbacks();
+    initAndroidAutoImageQualityPrefsCallbacks();
     initMapStylePrefsCallbacks();
     initAutoDownloadPrefsCallbacks();
     initLargeFontSizePrefsCallbacks();
@@ -514,6 +516,18 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
     ((TwoStatePreference) pref).setChecked(Config.isAndroidAutoMapPointSelectionEnabled());
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       Config.setAndroidAutoMapPointSelectionEnabled((boolean) newValue);
+      return true;
+    });
+  }
+
+  private void initAndroidAutoImageQualityPrefsCallbacks()
+  {
+    final Preference pref = getPreference(getString(R.string.pref_aa_reduce_quality));
+
+    ((TwoStatePreference) pref).setChecked(Config.isCarImageQualityReduced());
+    pref.setOnPreferenceChangeListener((preference, newValue) -> {
+      Config.setCarImageQualityReduced((boolean) newValue);
+      CarSurfaceBudget.requestRelayout();
       return true;
     });
   }

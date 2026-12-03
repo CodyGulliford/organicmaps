@@ -173,8 +173,7 @@ void Extrapolator::ExtrapolatedLocationUpdate(uint64_t locationUpdateCounter)
     if (locationUpdateCounter != m_locationUpdateCounter)
       return;
 
-    uint64_t const periodMs = m_isEnabled ? kExtrapolationPeriodFastMs : kExtrapolationPeriodMs;
-    uint64_t const extrapolationTimeMs = periodMs * m_consecutiveRuns;
+    uint64_t const extrapolationTimeMs = kExtrapolationPeriodMs * m_consecutiveRuns;
     if (extrapolationTimeMs < kMaxExtrapolationTimeMs && m_lastGpsInfo.IsValid())
     {
       if (DoesExtrapolationWork())
@@ -215,14 +214,7 @@ void Extrapolator::RunTaskOnBackgroundThread(bool delayed)
 
   if (delayed)
   {
-    bool fast = false;
-    {
-      std::lock_guard<std::mutex> guard(m_mutex);
-      // Only the couple of seconds after a moving fix need a frame-rate step. Idle stays at 5 Hz.
-      fast = m_isEnabled && m_lastGpsInfo.IsValid() && m_consecutiveRuns != kExtrapolationCounterUndefined &&
-             kExtrapolationPeriodFastMs * m_consecutiveRuns < kMaxExtrapolationTimeMs;
-    }
-    auto const period = std::chrono::milliseconds(fast ? kExtrapolationPeriodFastMs : kExtrapolationPeriodMs);
+    auto const period = std::chrono::milliseconds(kExtrapolationPeriodMs);
     GetPlatform().RunDelayedTask(Platform::Thread::Background, period,
                                  [this, locationUpdateCounter] { ExtrapolatedLocationUpdate(locationUpdateCounter); });
   }

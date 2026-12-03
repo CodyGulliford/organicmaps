@@ -807,8 +807,8 @@ void MyPositionController::UpdateViewport(int zoomLevel)
 
   if (m_enablePerspectiveInRouting)
   {
-    // Arrow low on the screen, view straight ahead, preset zoom. The offset does not depend on speed.
-    ChangeModelView(m_position, m_drawDirection, GetRoutingRotationPixelCenter(), ChaseZoomLevel());
+    // Arrow in the lower part of the visible map, view straight ahead, preset zoom.
+    ChangeModelView(m_position, m_drawDirection, ChaseAnchor(), ChaseZoomLevel());
     return;
   }
 
@@ -836,7 +836,28 @@ m2::PointD MyPositionController::GetRotationPixelCenter() const
 
 m2::PointD MyPositionController::GetRoutingRotationPixelCenter() const
 {
-  return {m_visiblePixelRect.Center().x, m_visiblePixelRect.maxY() - m_positionRoutingOffsetY};
+  m2::RectD const rect = PixelAnchorRect();
+  if (rect.IsEmptyInterior())
+    return m2::PointD::Zero();
+  double const y = rect.maxY() - m_positionRoutingOffsetY;
+  return {rect.Center().x, std::clamp(y, rect.minY() + 1.0, rect.maxY() - 1.0)};
+}
+
+m2::RectD MyPositionController::PixelAnchorRect() const
+{
+  if (!m_visiblePixelRect.IsEmptyInterior())
+    return m_visiblePixelRect;
+  return m_pixelRect;
+}
+
+m2::PointD MyPositionController::ChaseAnchor() const
+{
+  m2::RectD const rect = PixelAnchorRect();
+  if (rect.IsEmptyInterior())
+    return m2::PointD::Zero();
+  // Lower third, kept inside the rect. An anchor past the edge is what shoves the map into a corner.
+  double const y = rect.minY() + rect.SizeY() * 0.72;
+  return {rect.Center().x, std::clamp(y, rect.minY() + 1.0, rect.maxY() - 1.0)};
 }
 
 void MyPositionController::UpdateRoutingOffsetY(bool useDefault, int offsetY)
@@ -890,11 +911,16 @@ void MyPositionController::EnablePerspectiveInRouting(bool enablePerspective)
   m_isDirtyAutoZoom = false;
   if (!enablePerspective)
   {
-    // Leave route-following aimed along the road. Browsing returns to a north-up flat map.
-    if (!m_isInRouting && m_isPositionAssigned && m_mode == location::FollowAndRotate)
+    // ResetPerspective only undoes its own pan. Re-seat the flat camera or that pan is left behind
+    // and, once the view is rotated, the map sits in a corner.
+    if (m_isPositionAssigned && (m_mode == location::Follow || m_mode == location::FollowAndRotate))
     {
-      ChangeMode(location::Follow);
-      ChangeModelView(m_position, 0.0, m_visiblePixelRect.Center(), kDoNotChangeZoom);
+      if (!m_isInRouting && m_mode == location::FollowAndRotate)
+        ChangeMode(location::Follow);
+      double const azimuth = m_mode == location::FollowAndRotate && m_isDirectionAssigned ? m_drawDirection : 0.0;
+      m2::PointD const anchor =
+          m_mode == location::FollowAndRotate ? GetRoutingRotationPixelCenter() : PixelAnchorRect().Center();
+      ChangeModelView(m_position, azimuth, anchor, kDoNotChangeZoom);
     }
     return;
   }

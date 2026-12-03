@@ -139,6 +139,8 @@ final class CarPresentation extends Presentation
 
   private void applyVisibleArea()
   {
+    // The map surface stays the full virtual display. This container only places the speed widget
+    // inside the head unit's visible area. The engine receives that rect as an inset.
     if (mVisibleArea.isEmpty())
       return;
 
@@ -154,7 +156,7 @@ final class CarPresentation extends Presentation
   {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
       return;
-    surface.setFrameRate(CarSurfaceBudget.FRAME_RATE_HZ, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE);
+    surface.setFrameRate(CarSurfaceBudget.FRAME_RATE_HZ, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
   }
 
   void destroy()

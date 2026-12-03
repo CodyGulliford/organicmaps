@@ -179,6 +179,7 @@ public final class Map
     Assert.debug(mLocationHelper != null, "LocationHelper must be initialized before calling onSurfaceCreated");
 
     nativeSetFrameBudget(mDisplayType == DisplayType.Car ? CAR_FRAME_BUDGET_SEC : 0.0);
+    nativeSetCarSurface(mDisplayType == DisplayType.Car);
 
     Logger.d(TAG, "mSurfaceCreated = " + mSurfaceCreated);
     if (nativeIsEngineCreated())
@@ -264,6 +265,8 @@ public final class Map
     if (!mSurfaceCreated || !mSurfaceAttached)
       return;
 
+    if (mDisplayType == DisplayType.Car)
+      nativeSetCarSurface(false);
     nativeDetachSurface(!activityIsChangingConfigurations);
     mSurfaceCreated = !nativeDestroySurfaceOnDetach();
     mSurfaceAttached = false;
@@ -473,6 +476,7 @@ public final class Map
   private static native void nativeUpdateEngineDpi(int dpi);
 
   private static native void nativeSetFrameBudget(double secondsPerFrame);
+  private static native void nativeSetCarSurface(boolean active);
 
   private static native void nativeSetRenderingInitializationFinishedListener(@Nullable MapRenderingListener listener);
 

@@ -481,4 +481,7 @@ private:
 /// Extra render-loop cap in seconds. Zero leaves the existing route-following cap only.
 /// Used while the Android Auto surface is attached so the car encoder is not fed full-rate frames.
 void SetFrameBudgetSeconds(double secondsPerFrame);
+/// The car surface skips the 3D building pass and spaces labels further apart.
+void SetCarSurfaceActive(bool active);
+bool IsCarSurfaceActive();
 }  // namespace df

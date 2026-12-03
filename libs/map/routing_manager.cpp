@@ -518,10 +518,8 @@ void RoutingManager::OnRoutePointPassed(RouteMarkType type, size_t intermediateI
 
 void RoutingManager::OnLocationUpdate(location::GpsInfo const & info)
 {
-  // Vehicle and bicycle navigation already enable this in FollowRoute. Also predict while moving
-  // with no route, so the arrow keeps gliding between fixes. Standing still leaves it off.
-  if (info.HasSpeed() && info.m_speed >= 1.0)
-    m_extrapolator.Enable(true);
+  // The arrow animation glides between these fixes. Do not turn on the extrapolator here:
+  // that posts a new camera position many times a second and keeps the car renderer busy.
   m_extrapolator.OnLocationUpdate(info);
 }
 
