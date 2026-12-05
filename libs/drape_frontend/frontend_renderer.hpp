@@ -157,6 +157,8 @@ public:
   void ChangeModelView(m2::RectD const & rect, std::optional<ArrowPose> const & arrowTarget) override;
   void ChangeModelView(m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero, int preferredZoomLevel,
                        std::optional<ArrowPose> const & arrowTarget) override;
+  void ChangeModelView(m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero, int preferredZoomLevel,
+                       std::optional<ArrowPose> const & arrowTarget, bool isAnim) override;
   void ChangeModelView(double autoScale, m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero,
                        std::optional<ArrowPose> const & arrowTarget) override;
 
@@ -400,6 +402,9 @@ private:
   drape_ptr<SelectObjectMessage> m_selectObjectMessage;
 
   bool m_needRestoreSize;
+  /// Last viewport accepted for the GPU. Larger sizes are the expanded 3D plane, not a new surface.
+  uint32_t m_realSurfaceWidth = 0;
+  uint32_t m_realSurfaceHeight = 0;
 
   bool m_trafficEnabled;
   bool m_transitSchemeEnabled = false;
@@ -477,4 +482,11 @@ private:
   bool m_isTeardowned;
 #endif
 };
+
+/// Extra render-loop cap in seconds. Zero leaves the existing route-following cap only.
+/// Used while the Android Auto surface is attached so the car encoder is not fed full-rate frames.
+void SetFrameBudgetSeconds(double secondsPerFrame);
+/// The car surface skips the 3D building pass and spaces labels further apart.
+void SetCarSurfaceActive(bool active);
+bool IsCarSurfaceActive();
 }  // namespace df

@@ -1,0 +1,11 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="24dp"
+  android:height="24dp"
+  android:tint="#FFFFFF"
+  android:viewportWidth="24"
+  android:viewportHeight="24">
+  <!-- Rectangle: flat top-down map. -->
+  <path
+    android:fillColor="@android:color/white"
+    android:pathData="M4,6 H20 V18 H4 Z" />
+</vector>

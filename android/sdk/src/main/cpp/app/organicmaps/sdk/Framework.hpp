@@ -155,6 +155,9 @@ public:
   void Save3dMode(bool allow3d, bool allow3dBuildings);
   void Set3dMode(bool allow3d, bool allow3dBuildings);
   void Get3dMode(bool & allow3d, bool & allow3dBuildings);
+  void SetAutoPerspective(bool enabled);
+  void SetChaseZoom(int index, bool reapply);
+  void SetFrameBudget(double secondsPerFrame);
 
   void SetMapLanguageCode(std::string const & languageCode);
   std::string GetMapLanguageCode();

@@ -270,12 +270,13 @@ public:
   {}
 
   FollowAndRotateEvent(m2::PointD const & userPos, m2::PointD const & pixelZero, double azimuth, int preferredZoomLevel,
-                       std::optional<ArrowPose> const & arrowTarget = std::nullopt)
+                       std::optional<ArrowPose> const & arrowTarget = std::nullopt, bool isAnim = true)
     : m_userPos(userPos)
     , m_pixelZero(pixelZero)
     , m_azimuth(azimuth)
     , m_preferredZoomLevel(preferredZoomLevel)
     , m_arrowTarget(arrowTarget)
+    , m_isAnim(isAnim)
   {}
 
   EventType GetType() const override { return UserEvent::EventType::FollowAndRotate; }
@@ -286,6 +287,7 @@ public:
   int GetPreferredZoomLevel() const { return m_preferredZoomLevel; }
   std::optional<double> GetAutoScale() const { return m_autoScale; }
   std::optional<ArrowPose> const & GetArrowTarget() const { return m_arrowTarget; }
+  bool IsAnim() const { return m_isAnim; }
 
 private:
   m2::PointD m_userPos;
@@ -294,6 +296,7 @@ private:
   int m_preferredZoomLevel;
   std::optional<double> m_autoScale;
   std::optional<ArrowPose> m_arrowTarget;
+  bool m_isAnim = true;
 };
 
 class SetAutoPerspectiveEvent : public UserEvent
@@ -301,12 +304,20 @@ class SetAutoPerspectiveEvent : public UserEvent
 public:
   explicit SetAutoPerspectiveEvent(bool isAutoPerspective) : m_isAutoPerspective(isAutoPerspective) {}
 
+  SetAutoPerspectiveEvent(bool isAutoPerspective, bool forceVisibleTilt)
+    : m_isAutoPerspective(isAutoPerspective)
+    , m_forceVisibleTilt(forceVisibleTilt)
+  {}
+
   EventType GetType() const override { return UserEvent::EventType::AutoPerspective; }
 
   bool IsAutoPerspective() const { return m_isAutoPerspective; }
+  bool ForceVisibleTilt() const { return m_forceVisibleTilt; }
 
 private:
   bool m_isAutoPerspective;
+  /// When the automatic angle is zero (zoomed out), still apply a fixed tilt so the toggle is visible.
+  bool m_forceVisibleTilt = false;
 };
 
 class RotateEvent : public UserEvent
@@ -417,6 +428,8 @@ public:
   explicit UserEventStream(AnimationSystem & animationSystem);
 
   void AddEvent(drape_ptr<UserEvent> && event);
+  /// Applies the locked chase pitch, or flattens the camera. Safe on the render thread.
+  void ApplyPerspective(bool enabled);
   ScreenBase const & ProcessEvents(bool & modelViewChanged, bool & viewportChanged, bool & activeFrame,
                                    AnimationClock::time_point now);
   ScreenBase const & GetCurrentScreen() const;
@@ -476,7 +489,7 @@ private:
   void SetFollowAndRotate(m2::PointD const & userPos, m2::PointD const & pixelPos, double azimuth,
                           int preferredZoomLevel, std::optional<double> autoScale, bool isAnim,
                           std::optional<ArrowPose> const & arrowTarget);
-  void SetAutoPerspective(bool isAutoPerspective);
+  void SetAutoPerspective(bool isAutoPerspective, bool forceVisibleTilt = false);
 
   void ProcessTouch(TouchEvent const & touch);
 

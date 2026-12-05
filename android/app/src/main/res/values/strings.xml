@@ -200,6 +200,14 @@
     <!-- Setting name which enables or disables zoom buttons on the map screen. -->
     <string name="pref_zoom_title">“+” and “-” buttons on the map</string>
     <string name="pref_zoom_summary">Display on the map</string>
+    <string name="pref_aa_select_map_points_title">Select map points by tapping (Android Auto)</string>
+    <string name="pref_aa_select_map_points_summary">Off: a tap only shows the hidden buttons. On: the first tap shows the place, and the next tap hides it. A trip still starts only from Route, then Start.</string>
+    <string name="pref_aa_reduce_quality_title">Reduce image quality (Android Auto)</string>
+    <string name="pref_aa_reduce_quality_summary">Off: full head-unit resolution. On: the map is drawn at about 75% and the car display scales it up.</string>
+    <string name="pref_large_speedometer_title">Large speedometer (50% of screen)</string>
+    <string name="pref_large_speedometer_summary">Off: a speed box twice the original size. On: the speed takes half the screen, beside the map when it is wide and above the map when it is narrow.</string>
+    <string name="precise_location_required">Turn on precise location so the arrow and 3D view can follow the road.</string>
+    <string name="location_services_required">Turn on location so the map can follow you.</string>
     <string name="pref_auto_night_in_navigation_title">Night style when navigating in the dark</string>
     <!-- Settings «Map» category: «Night style» title -->
     <string name="pref_map_style_title">Night Mode</string>

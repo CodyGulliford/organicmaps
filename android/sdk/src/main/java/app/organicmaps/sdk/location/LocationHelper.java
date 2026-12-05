@@ -44,6 +44,8 @@ public class LocationHelper
   private static final long INTERVAL_NOT_FOLLOW_MS = 3000;
   private static final long INTERVAL_NAVIGATION_MS = 100;
   private static final long INTERVAL_TRACK_RECORDING = 100;
+  /** Android Auto keeps a fix at least once a second even when the camera is not following. */
+  private static final long INTERVAL_CAR_MAX_MS = 1000;
 
   private static final long AGPS_EXPIRATION_TIME_MS = 16 * 60 * 60 * 1000; // 16 hours
   static final long LOCATION_UPDATE_TIMEOUT_MS = 30 * 1000; // 30 seconds
@@ -78,6 +80,8 @@ public class LocationHelper
   private long mInterval;
   private boolean mInFirstRun;
   private boolean mActive;
+  private boolean mCarSessionActive;
+  private long mLastFusedFixNanos = -1;
   private boolean mNativeFallback;
   private long mFusedAcquisitionStartedNanos = -1;
   private long mLastUsableFusedFixNanos = -1;
@@ -439,6 +443,29 @@ public class LocationHelper
       return;
     }
 
+    final long fixAgeNanos = SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos();
+    if (fixAgeNanos > TimeUnit.SECONDS.toNanos(8))
+    {
+      Logger.d(TAG, "Stale fix dropped " + location);
+      return;
+    }
+
+    // One source. A fresh fused fix wins over a satellite sample, which often disagrees and jumps the arrow.
+    if (LocationUtils.isFromFusedProvider(location))
+      mLastFusedFixNanos = location.getElapsedRealtimeNanos();
+    else if (LocationUtils.isFromGpsProvider(location) && mLastFusedFixNanos >= 0
+             && location.getElapsedRealtimeNanos() - mLastFusedFixNanos < TimeUnit.SECONDS.toNanos(2))
+    {
+      Logger.d(TAG, "Satellite fix dropped while fused is current");
+      return;
+    }
+
+    if (location.hasAccuracy() && location.getAccuracy() > 75f && !LocationUtils.isFromGpsProvider(location))
+    {
+      Logger.d(TAG, "Inaccurate fix dropped " + location);
+      return;
+    }
+
     if (!LocationUtils.isAccuracySatisfied(location))
     {
       Logger.w(TAG, "Unsatisfied accuracy for location = " + location);
@@ -580,12 +607,28 @@ public class LocationHelper
       return INTERVAL_TRACK_RECORDING;
 
     final int mode = Map.isEngineCreated() ? LocationState.getMode() : LocationState.NOT_FOLLOW_NO_POSITION;
-    return switch (mode)
+    final long interval = switch (mode)
     {
       case LocationState.PENDING_POSITION, LocationState.FOLLOW, LocationState.FOLLOW_AND_ROTATE -> INTERVAL_FOLLOW_MS;
       case LocationState.NOT_FOLLOW, LocationState.NOT_FOLLOW_NO_POSITION -> INTERVAL_NOT_FOLLOW_MS;
       default -> throw new IllegalArgumentException("Unsupported location mode: " + mode);
     };
+    if (mCarSessionActive && interval > INTERVAL_CAR_MAX_MS)
+      return INTERVAL_CAR_MAX_MS;
+    return interval;
+  }
+
+  /**
+   * Android Auto is on screen. Location polling stays at 1 second or faster until the car session stops.
+   */
+  @SuppressLint("MissingPermission")
+  public void setCarSessionActive(boolean active)
+  {
+    if (mCarSessionActive == active)
+      return;
+    mCarSessionActive = active;
+    if (isActive() && LocationUtils.checkLocationPermission(mContext))
+      restartWithNewMode();
   }
 
   /**

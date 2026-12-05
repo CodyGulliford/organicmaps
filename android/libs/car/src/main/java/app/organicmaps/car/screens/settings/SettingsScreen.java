@@ -3,6 +3,7 @@ package app.organicmaps.car.screens.settings;
 import androidx.annotation.NonNull;
 import androidx.annotation.StringRes;
 import androidx.car.app.CarContext;
+import androidx.car.app.constraints.ConstraintManager;
 import androidx.car.app.model.Action;
 import androidx.car.app.model.Header;
 import androidx.car.app.model.Item;
@@ -17,9 +18,13 @@ import app.organicmaps.car.util.ThemeUtils;
 import app.organicmaps.car.util.UiHelpers;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.OrganicMaps;
+import app.organicmaps.sdk.car.renderer.CarSurfaceBudget;
 import app.organicmaps.sdk.car.renderer.Renderer;
 import app.organicmaps.sdk.car.screens.BaseMapScreen;
 import app.organicmaps.sdk.util.Config;
+import app.organicmaps.sdk.util.SpeedometerMode;
+import java.util.ArrayList;
+import java.util.List;
 
 public class SettingsScreen extends BaseMapScreen
 {
@@ -61,14 +66,29 @@ public class SettingsScreen extends BaseMapScreen
   @NonNull
   private ListTemplate createSettingsListTemplate()
   {
-    final ItemList.Builder builder = new ItemList.Builder();
-    builder.addItem(createThemeItem());
-    builder.addItem(createRoutingOptionsItem());
-    builder.addItem(create3dBuildingsItem());
-    builder.addItem(createSharedPrefsToggle(R.string.big_font, Config::isLargeFontsSize, Config::setLargeFontsSize));
-    builder.addItem(
+    final List<Item> items = new ArrayList<>();
+    items.add(createThemeItem());
+    items.add(createRoutingOptionsItem());
+    items.add(createSharedPrefsToggle(R.string.aa_select_map_points, Config::isAndroidAutoMapPointSelectionEnabled,
+                                      Config::setAndroidAutoMapPointSelectionEnabled));
+    items.add(createSharedPrefsToggle(R.string.aa_reduce_quality, Config::isCarImageQualityReduced, enabled -> {
+      Config.setCarImageQualityReduced(enabled);
+      CarSurfaceBudget.requestRelayout();
+    }));
+    items.add(
+        createSharedPrefsToggle(R.string.aa_large_speedometer, Config::isLargeSpeedometer, SpeedometerMode::setLarge));
+    items.add(create3dBuildingsItem());
+    items.add(createSharedPrefsToggle(R.string.big_font, Config::isLargeFontsSize, Config::setLargeFontsSize));
+    items.add(createHelpItem());
+    items.add(
         createSharedPrefsToggle(R.string.transliteration_title, Config::isTransliteration, Config::setTransliteration));
-    builder.addItem(createHelpItem());
+
+    final int limit = getCarContext()
+                          .getCarService(ConstraintManager.class)
+                          .getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST);
+    final ItemList.Builder builder = new ItemList.Builder();
+    for (int i = 0; i < items.size() && i < limit; i++)
+      builder.addItem(items.get(i));
     return new ListTemplate.Builder().setHeader(createHeader()).setSingleList(builder.build()).build();
   }
 

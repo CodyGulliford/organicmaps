@@ -38,6 +38,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -48,6 +49,29 @@
 namespace df
 {
 using namespace std::placeholders;
+
+namespace
+{
+std::atomic<double> g_frameBudgetSec{0.0};
+std::atomic<bool> g_carSurface{false};
+}  // namespace
+
+void SetFrameBudgetSeconds(double secondsPerFrame)
+{
+  if (secondsPerFrame < 0.0)
+    secondsPerFrame = 0.0;
+  g_frameBudgetSec.store(secondsPerFrame, std::memory_order_relaxed);
+}
+
+void SetCarSurfaceActive(bool active)
+{
+  g_carSurface.store(active, std::memory_order_relaxed);
+}
+
+bool IsCarSurfaceActive()
+{
+  return g_carSurface.load(std::memory_order_relaxed);
+}
 
 namespace
 {
@@ -701,6 +725,20 @@ void FrontendRenderer::AcceptMessage(ref_ptr<Message> message)
     break;
   }
 
+  case Message::Type::SetAutoPerspective:
+  {
+    ref_ptr<SetAutoPerspectiveMessage> const msg = message;
+    bool const enable = msg->IsEnabled();
+    m_enablePerspectiveInNavigation = enable;
+    // Pitch and place the camera on the viewport from the last real Resize. Do not rebuild that
+    // viewport from GetWidth()/GetHeight(): those are the expanded 3D plane.
+    m_userEventStream.ApplyPerspective(enable);
+    m_myPositionController->OnUpdateScreen(m_userEventStream.GetCurrentScreen());
+    m_myPositionController->SetVisibleViewport(m_userEventStream.GetVisibleViewport());
+    m_myPositionController->EnablePerspectiveInRouting(enable);
+    break;
+  }
+
   case Message::Type::Allow3dMode:
   {
     ref_ptr<Allow3dModeMessage> const msg = message;
@@ -1193,11 +1231,14 @@ void FrontendRenderer::UpdateContextDependentResources()
 void FrontendRenderer::FollowRoute(int preferredZoomLevel, int preferredZoomLevelIn3d, bool enableAutoZoom,
                                    bool isArrowGlued)
 {
-  m_myPositionController->ActivateRouting(
-      !m_enablePerspectiveInNavigation ? preferredZoomLevel : preferredZoomLevelIn3d, enableAutoZoom, isArrowGlued);
-
+  // Pitch first, so the follow camera copies a screen that is already locked behind the arrow.
   if (m_enablePerspectiveInNavigation)
-    AddUserEvent(make_unique_dp<SetAutoPerspectiveEvent>(true /* isAutoPerspective */));
+    m_userEventStream.ApplyPerspective(true);
+
+  int const zoom = m_enablePerspectiveInNavigation ? ChaseZoomLevel() : preferredZoomLevel;
+  bool const autoZoom = m_enablePerspectiveInNavigation ? false : enableAutoZoom;
+  m_myPositionController->ActivateRouting(zoom, autoZoom, isArrowGlued);
+  (void)preferredZoomLevelIn3d;
 
   m_routeRenderer->SetFollowingEnabled(true);
   CHECK(m_context != nullptr, ());
@@ -1245,7 +1286,19 @@ void FrontendRenderer::InvalidateRect(m2::RectD const & gRect)
 
 void FrontendRenderer::OnResize(ScreenBase const & screen)
 {
+  // PixelRectIn3d is the real surface. PixelRect / GetWidth() grow with the 3D pitch.
   m2::RectD const viewportRect = screen.PixelRectIn3d();
+  auto const sx = static_cast<uint32_t>(std::max(0.0, viewportRect.SizeX()));
+  auto const sy = static_cast<uint32_t>(std::max(0.0, viewportRect.SizeY()));
+  uint32_t constexpr kMaxTextureSide = 16384;
+  bool const overGpu = sx > kMaxTextureSide || sy > kMaxTextureSide;
+  bool const overReal = m_realSurfaceWidth > 0 && sx > m_realSurfaceWidth + 32 && sy > m_realSurfaceHeight + 32;
+  if (sx < 2 || sy < 2 || overGpu || overReal)
+  {
+    LOG(LERROR, ("Rejected viewport", sx, sy, "last real", m_realSurfaceWidth, m_realSurfaceHeight));
+    return;
+  }
+
   double constexpr kEps = 1e-5;
   bool const viewportChanged = !m2::IsEqualSize(m_lastReadedModelView.PixelRectIn3d(), viewportRect, kEps, kEps);
 
@@ -1254,8 +1307,8 @@ void FrontendRenderer::OnResize(ScreenBase const & screen)
   if (viewportChanged)
     m_myPositionController->UpdatePosition();
 
-  auto const sx = static_cast<uint32_t>(viewportRect.SizeX());
-  auto const sy = static_cast<uint32_t>(viewportRect.SizeY());
+  m_realSurfaceWidth = sx;
+  m_realSurfaceHeight = sy;
   m_viewport.SetViewport(0, 0, sx, sy);
 
   CHECK(m_context != nullptr, ());
@@ -1638,7 +1691,7 @@ void FrontendRenderer::Render2dLayer(ScreenBase const & modelView)
 void FrontendRenderer::PreRender3dLayer(ScreenBase const & modelView)
 {
   TRACE_SECTION("[drape] PreRender3dLayer");
-  if (!m_buildingsFramebuffer->IsSupported())
+  if (IsCarSurfaceActive() || !m_buildingsFramebuffer->IsSupported())
     return;
 
   RenderLayer & layer = m_layers[static_cast<size_t>(DepthLayer::Geometry3dLayer)];
@@ -1659,6 +1712,8 @@ void FrontendRenderer::PreRender3dLayer(ScreenBase const & modelView)
 void FrontendRenderer::Render3dLayer(ScreenBase const & modelView)
 {
   TRACE_SECTION("[drape] Render3dLayer");
+  if (IsCarSurfaceActive())
+    return;
   RenderLayer & layer = m_layers[static_cast<size_t>(DepthLayer::Geometry3dLayer)];
   if (layer.m_renderGroups.empty())
     return;
@@ -1838,6 +1893,14 @@ void FrontendRenderer::RenderFrame()
   DrapeMeasurerGuard drapeMeasurerGuard;
 
   CHECK(m_context != nullptr, ());
+  static bool carSurfaceApplied = false;
+  bool const carSurface = IsCarSurfaceActive();
+  if (carSurface != carSurfaceApplied)
+  {
+    carSurfaceApplied = carSurface;
+    CheckIsometryMinScale(m_userEventStream.GetCurrentScreen());
+    m_forceUpdateScene = true;
+  }
   if (!m_context->Validate())
   {
     m_frameData.m_forceFullRedrawNextFrame = true;
@@ -2030,13 +2093,18 @@ void FrontendRenderer::RenderFrame()
 #endif
 #endif
 
-  // Limit fps in following mode.
-  double constexpr kFrameTime = 1.0 / 30.0;
+  // Route following stays at 30 fps on the phone. A car surface adds a tighter budget so the
+  // Android Auto encoder is not handed a full-rate stream of changing map frames.
+  double constexpr kRouteFrameTime = 1.0 / 30.0;
+  double frameBudget = g_frameBudgetSec.load(std::memory_order_relaxed);
+  if (m_myPositionController->IsRouteFollowingActive())
+    frameBudget = std::max(frameBudget, kRouteFrameTime);
   auto const ft = m_frameData.m_timer.ElapsedSeconds();
-  if (!canSuspend && ft < kFrameTime && m_myPositionController->IsRouteFollowingActive())
+  if (!canSuspend && frameBudget > 0.0 && ft < frameBudget)
   {
-    auto const ms = static_cast<uint32_t>((kFrameTime - ft) * 1000);
-    std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+    auto const ms = static_cast<uint32_t>((frameBudget - ft) * 1000.0);
+    if (ms > 0)
+      std::this_thread::sleep_for(std::chrono::milliseconds(ms));
   }
 
   m_frameData.m_frameTime = m_frameData.m_timer.ElapsedSeconds();
@@ -2166,7 +2234,7 @@ void FrontendRenderer::DisablePerspective()
 void FrontendRenderer::CheckIsometryMinScale(ScreenBase const & screen)
 {
   bool const isScaleAllowableIn3d = IsScaleAllowableIn3d(GetCurrentZoom());
-  bool const isIsometry = m_enable3dBuildings && !m_choosePositionMode && isScaleAllowableIn3d;
+  bool const isIsometry = m_enable3dBuildings && !IsCarSurfaceActive() && !m_choosePositionMode && isScaleAllowableIn3d;
   if (m_isIsometry != isIsometry)
   {
     m_isIsometry = isIsometry;
@@ -2736,7 +2804,14 @@ void FrontendRenderer::ChangeModelView(m2::RectD const & rect, std::optional<Arr
 void FrontendRenderer::ChangeModelView(m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero,
                                        int preferredZoomLevel, std::optional<ArrowPose> const & arrowTarget)
 {
-  AddUserEvent(make_unique_dp<FollowAndRotateEvent>(userPos, pxZero, azimuth, preferredZoomLevel, arrowTarget));
+  ChangeModelView(userPos, azimuth, pxZero, preferredZoomLevel, arrowTarget, true /* isAnim */);
+}
+
+void FrontendRenderer::ChangeModelView(m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero,
+                                       int preferredZoomLevel, std::optional<ArrowPose> const & arrowTarget,
+                                       bool isAnim)
+{
+  AddUserEvent(make_unique_dp<FollowAndRotateEvent>(userPos, pxZero, azimuth, preferredZoomLevel, arrowTarget, isAnim));
 }
 
 void FrontendRenderer::ChangeModelView(double autoScale, m2::PointD const & userPos, double azimuth,

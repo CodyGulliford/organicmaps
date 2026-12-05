@@ -16,6 +16,10 @@
 .cxx
 local.properties
 
+# Upload key for Play. Never commit the keystore or its passwords.
+*.jks
+upload-signing.local.properties
+
 *.class
 .classpath
 .cproject

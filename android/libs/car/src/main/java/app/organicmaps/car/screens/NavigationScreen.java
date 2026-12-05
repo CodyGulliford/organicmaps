@@ -87,7 +87,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
     builder.setBackgroundColor(Colors.NAVIGATION_TEMPLATE_BACKGROUND);
     builder.setActionStrip(createActionStrip());
     builder.setMapActionStrip(
-        UiHelpers.createMapActionStrip(getCarContext(), getSurfaceRenderer(), getLocationHelper()));
+        UiHelpers.createNavigationMapStrip(getCarContext(), getSurfaceRenderer(), this::invalidate, createTtsAction()));
 
     final TravelEstimate destinationTravelEstimate = getDestinationTravelEstimate();
     if (destinationTravelEstimate != null)
@@ -169,6 +169,7 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
       finish();
       return;
     }
+    Logger.i(TAG, "Navigation screen, debug=" + mIsDebug);
     mNavigationLifecycleStarted = true;
     mRoutingController.attach(this);
     ThemeUtils.update(getCarContext(), getSurfaceRenderer().isRenderingActive());
@@ -234,13 +235,10 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
       mRoutingController.cancel();
     });
 
-    final ActionStrip.Builder builder = new ActionStrip.Builder();
-    if (mIsDebug)
-      builder.addAction(createSimulateRouteAction());
-    builder.addAction(createTtsAction());
-    builder.addAction(UiHelpers.createSettingsActionForResult(this, getSurfaceRenderer(), this::onSettingsResult));
-    builder.addAction(stopActionBuilder.build());
-    return builder.build();
+    // Stop and the follow icon stay on the persistent strip. Zoom out, flat/3D and voice are on the map
+    // strip, which the host may hide; the library allows only four persistent actions.
+    return UiHelpers.createNavigationActionStrip(getCarContext(), getSurfaceRenderer(), getLocationHelper(),
+                                                 this::invalidate, stopActionBuilder.build());
   }
 
   @Nullable
@@ -320,23 +318,6 @@ public class NavigationScreen extends BaseMapScreen implements RoutingController
   private void showVoiceUnavailableToast()
   {
     CarToast.makeText(getCarContext(), R.string.pref_tts_unavailable, CarToast.LENGTH_SHORT).show();
-  }
-
-  @NonNull
-  private Action createSimulateRouteAction()
-  {
-    final Action.Builder simulateRouteActionBuilder = new Action.Builder();
-    simulateRouteActionBuilder.setTitle(mRouteSimulationEnabled ? "Stop simulation" : "Simulate Route");
-    simulateRouteActionBuilder.setBackgroundColor(CarColor.RED);
-    simulateRouteActionBuilder.setFlags(Action.FLAG_PRIMARY);
-    simulateRouteActionBuilder.setOnClickListener(() -> {
-      if (mRouteSimulationEnabled)
-        onAutodriveDisabled();
-      else
-        onAutoDriveEnabled();
-      invalidate();
-    });
-    return simulateRouteActionBuilder.build();
   }
 
   private void updateTrip(@Nullable Location location)

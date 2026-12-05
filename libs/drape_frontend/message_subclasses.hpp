@@ -980,6 +980,18 @@ public:
   Type GetType() const override { return Type::EnablePerspective; }
 };
 
+class SetAutoPerspectiveMessage : public Message
+{
+public:
+  explicit SetAutoPerspectiveMessage(bool enabled) : m_enabled(enabled) {}
+
+  Type GetType() const override { return Type::SetAutoPerspective; }
+  bool IsEnabled() const { return m_enabled; }
+
+private:
+  bool const m_enabled;
+};
+
 class CacheCirclesPackMessage : public Message
 {
 public:

@@ -3,18 +3,26 @@ package app.organicmaps.maplayer;
 import android.animation.ArgbEvaluator;
 import android.animation.ObjectAnimator;
 import android.content.Context;
+import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
+import androidx.constraintlayout.widget.ConstraintLayout;
+import androidx.constraintlayout.widget.ConstraintSet;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.fragment.app.Fragment;
@@ -25,8 +33,10 @@ import app.organicmaps.MwmActivity;
 import app.organicmaps.R;
 import app.organicmaps.routing.RoutingPlanViewModel;
 import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.MapPerspective;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.downloader.UpdateInfo;
+import app.organicmaps.sdk.location.LocationUtils;
 import app.organicmaps.sdk.location.TrackRecorder;
 import app.organicmaps.sdk.maplayer.isolines.IsolinesManager;
 import app.organicmaps.sdk.maplayer.subway.SubwayManager;
@@ -81,6 +91,9 @@ public class MapButtonsController extends Fragment
   private final Observer<Boolean> mButtonHiddenObserver = this::setButtonsHidden;
   private final Observer<Integer> mMyPositionModeObserver = this::updateNavMyPositionButton;
   private final Observer<SearchWheel.SearchOption> mSearchOptionObserver = this::onSearchOptionChange;
+  @Nullable
+  private FloatingActionButton mPerspectiveButton;
+  private final RoutingController.NavigationStateListener mPerspectiveListener = active -> refreshPerspectiveButton();
   private final Observer<Boolean> mTrackRecorderObserver = (enable) ->
   {
     updateMenuBadge(enable);
@@ -176,7 +189,64 @@ public class MapButtonsController extends Fragment
     if (mTrackRecordingStatusButton != null)
       mButtonsMap.put(MapButtons.trackRecordingStatus, mTrackRecordingStatusButton);
     showButton(false, MapButtons.trackRecordingStatus);
+    addPerspectiveButton(inflater);
     return mFrame;
+  }
+
+  /** Right-hand control, above zoom, in both the browsing and navigation layouts. */
+  private void addPerspectiveButton(@NonNull LayoutInflater inflater)
+  {
+    if (!(mInnerRightButtonsFrame instanceof ConstraintLayout parent))
+      return;
+    final View button = inflater.inflate(R.layout.map_buttons_perspective, parent, false);
+    parent.addView(button);
+    final int margin = parent.getResources().getDimensionPixelSize(R.dimen.margin_half);
+    final ConstraintSet set = new ConstraintSet();
+    set.clone(parent);
+    set.connect(R.id.nav_perspective, ConstraintSet.END, ConstraintSet.PARENT_ID, ConstraintSet.END);
+    set.connect(R.id.nav_perspective, ConstraintSet.BOTTOM, R.id.zoom_buttons_container, ConstraintSet.TOP, margin);
+    set.applyTo(parent);
+    mPerspectiveButton = (FloatingActionButton) button;
+    mPerspectiveButton.setOnClickListener(v -> {
+      MapPerspective.toggle();
+      refreshPerspectiveButton();
+      if (MapPerspective.isOn())
+        promptPreciseLocation(v.getContext());
+    });
+    refreshPerspectiveButton();
+  }
+
+  private static void promptPreciseLocation(@NonNull Context context)
+  {
+    if (!LocationUtils.areLocationServicesTurnedOn(context))
+    {
+      Toast.makeText(context, R.string.location_services_required, Toast.LENGTH_LONG).show();
+      final Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+      context.startActivity(intent);
+      return;
+    }
+    if (LocationUtils.checkFineLocationPermission(context))
+      return;
+    Toast.makeText(context, R.string.precise_location_required, Toast.LENGTH_LONG).show();
+    final Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+    intent.setData(Uri.fromParts("package", context.getPackageName(), null));
+    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    context.startActivity(intent);
+  }
+
+  private void refreshPerspectiveButton()
+  {
+    if (mPerspectiveButton == null)
+      return;
+    final boolean tilted = MapPerspective.isOn();
+    mPerspectiveButton.setImageResource(tilted ? R.drawable.ic_perspective_on : R.drawable.ic_perspective_off);
+    // Accent fill while the tilted camera is on. Null restores the style background for the flat view.
+    if (tilted)
+      mPerspectiveButton.setBackgroundTintList(
+          ColorStateList.valueOf(ContextCompat.getColor(mPerspectiveButton.getContext(), R.color.base_accent)));
+    else
+      mPerspectiveButton.setBackgroundTintList(null);
   }
   // For disabling bottom buttons which are visible in tablets
   private void setBottomButtonsHidden(boolean hide)
@@ -476,6 +546,8 @@ public class MapButtonsController extends Fragment
     mMapButtonsViewModel.getSearchOption().observe(viewLifecycleOwner, mSearchOptionObserver);
     mMapButtonsViewModel.getTrackRecorderState().observe(viewLifecycleOwner, mTrackRecorderObserver);
     mMapButtonsViewModel.getTopButtonsMarginTop().observe(viewLifecycleOwner, mTopButtonMarginObserver);
+    RoutingController.get().addNavigationStateListener(mPerspectiveListener);
+    refreshPerspectiveButton();
   }
 
   @Override
@@ -487,11 +559,13 @@ public class MapButtonsController extends Fragment
     updateMenuBadge();
     updateLayerButton();
     updateHelpButtonIcon();
+    refreshPerspectiveButton();
   }
 
   @Override
   public void onStop()
   {
+    RoutingController.get().removeNavigationStateListener(mPerspectiveListener);
     super.onStop();
     if (mBlinkingAnimator != null)
     {

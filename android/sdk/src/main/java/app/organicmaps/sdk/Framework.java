@@ -430,6 +430,15 @@ public class Framework
   public static native void nativeGet3dMode(Params3dMode result);
   public static native void nativeSet3dMode(boolean allow3d, boolean allow3dBuildings);
 
+  /**
+   * Tilts the current camera like navigation perspective, or flattens it.
+   * Does not change the saved 3D preference. The route, if any, stays active.
+   */
+  public static native void nativeSetAutoPerspective(boolean enabled);
+
+  /** 0 far, 1 medium, 2 close. {@code reapply} updates a chase camera that is already on. */
+  public static native void nativeSetChaseZoom(int index, boolean reapply);
+
   public static native boolean nativeGetAutoZoomEnabled();
   public static native void nativeSetAutoZoomEnabled(boolean enabled);
 

@@ -24,6 +24,7 @@ import app.organicmaps.downloader.DownloaderNotifier;
 import app.organicmaps.location.TrackRecordingService;
 import app.organicmaps.routing.NavigationService;
 import app.organicmaps.sdk.Map;
+import app.organicmaps.sdk.MapPerspective;
 import app.organicmaps.sdk.MapsReadiness;
 import app.organicmaps.sdk.OrganicMaps;
 import app.organicmaps.sdk.display.DisplayManager;
@@ -32,6 +33,7 @@ import app.organicmaps.sdk.location.LocationState;
 import app.organicmaps.sdk.location.LocationUtils;
 import app.organicmaps.sdk.location.SensorHelper;
 import app.organicmaps.sdk.location.TrackRecorder;
+import app.organicmaps.sdk.location.TrackRecordingHost;
 import app.organicmaps.sdk.maplayer.isolines.IsolinesManager;
 import app.organicmaps.sdk.maplayer.subway.SubwayManager;
 import app.organicmaps.sdk.routing.RoutingController;
@@ -146,6 +148,7 @@ public class MwmApplication extends Application implements Application.ActivityL
     // Mirror navigation start/stop to a paired Wear OS device from the routing state owner, so every
     // trigger is covered (phone UI, Android Auto, notification stop). No-op unless the Google Wear
     // bridge is present; the initial publish corrects stale state left by a force-killed session.
+    MapPerspective.installNavigationListener();
     RoutingController.get().addNavigationStateListener(WearBridge::publishNavigating);
     WearBridge.publishNavigating(RoutingController.get().isNavigating());
     // The service outlives phone/car UI handoffs and stops when navigation ends, including in the background.
@@ -163,6 +166,21 @@ public class MwmApplication extends Application implements Application.ActivityL
       }
     });
     TrackRecordingService.createNotificationChannel(this);
+    TrackRecordingHost.setController(new TrackRecordingHost.Controller() {
+      @Override
+      public void start(@NonNull Context context)
+      {
+        TrackRecordingService.startForegroundService(context);
+      }
+
+      @Override
+      public boolean saveAndStop(@NonNull Context context)
+      {
+        final boolean saved = TrackRecorder.saveAndStop();
+        TrackRecordingService.stopService(context);
+        return saved;
+      }
+    });
     // Reset the widget in case the process was killed while recording.
     TrackRecordingWidget.update(this);
 

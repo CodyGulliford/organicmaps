@@ -163,6 +163,8 @@ private:
   double m_3dAngleX;
   double m_3dMaxAngleX;
   double m_3dScale;
+  /// Viewport width / height last baked into the perspective matrix. -1 until the first tilt.
+  double m_perspectiveAspect = -1.0;
   bool m_isPerspective;
   bool m_isAutoPerspective;
 };

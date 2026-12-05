@@ -7,9 +7,25 @@
 #include "geometry/mercator.hpp"
 
 #include <algorithm>
+#include <atomic>
 
 namespace dp
 {
+namespace
+{
+std::atomic<bool> g_sparseCarLabels{false};
+}  // namespace
+
+void SetSparseCarLabels(bool enabled)
+{
+  g_sparseCarLabels.store(enabled, std::memory_order_relaxed);
+}
+
+bool SparseCarLabels()
+{
+  return g_sparseCarLabels.load(std::memory_order_relaxed);
+}
+
 OverlayHandle::OverlayHandle(OverlayID const & id, dp::Anchor anchor, uint64_t priority, uint8_t minVisibleScale,
                              bool isBillboard)
   : m_id(id)
@@ -115,6 +131,8 @@ m2::RectD OverlayHandle::GetExtendedPixelRect(ScreenBase const & screen) const
 
   m_extendedRectCache = GetPixelRect(screen, screen.isPerspective());
   m_extendedRectCache.Inflate(m_extendingSize, m_extendingSize);
+  if (SparseCarLabels())
+    m_extendedRectCache.Inflate(28.0, 18.0);
   m_extendedRectDirty = false;
   return m_extendedRectCache;
 }
@@ -127,7 +145,11 @@ OverlayHandle::Rects const & OverlayHandle::GetExtendedPixelShape(ScreenBase con
   m_extendedShapeCache.clear();
   GetPixelShape(screen, screen.isPerspective(), m_extendedShapeCache);
   for (auto & rect : m_extendedShapeCache)
+  {
     rect.Inflate(m_extendingSize, m_extendingSize);
+    if (SparseCarLabels())
+      rect.Inflate(28.0, 18.0);
+  }
   m_extendedShapeDirty = false;
   return m_extendedShapeCache;
 }

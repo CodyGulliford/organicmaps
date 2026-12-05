@@ -518,6 +518,8 @@ void RoutingManager::OnRoutePointPassed(RouteMarkType type, size_t intermediateI
 
 void RoutingManager::OnLocationUpdate(location::GpsInfo const & info)
 {
+  // The arrow animation glides between these fixes. Do not turn on the extrapolator here:
+  // that posts a new camera position many times a second and keeps the car renderer busy.
   m_extrapolator.OnLocationUpdate(info);
 }
 

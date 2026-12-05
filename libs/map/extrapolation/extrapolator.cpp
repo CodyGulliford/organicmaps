@@ -8,6 +8,7 @@
 #include "base/math.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <memory>
 
 namespace
@@ -60,15 +61,24 @@ location::GpsInfo LinearExtrapolation(location::GpsInfo const & gpsInfo1, locati
   result.m_latitude = math::Clamp(e.Extrapolate(gpsInfo1.m_latitude, gpsInfo2.m_latitude), -90.0, 90.0);
   result.m_altitude = e.Extrapolate(gpsInfo1.m_altitude, gpsInfo2.m_altitude);
 
-  // @TODO(bykoianko) Now |result.m_bearing| == |gpsInfo2.m_bearing|.
-  // In case of |gpsInfo1.HasBearing() && gpsInfo2.HasBearing() == true|
-  // consider finding an average value between |gpsInfo1.m_bearing| and |gpsInfo2.m_bearing|
-  // taking into account that they are periodic. It's important to implement it
-  // because current implementation leads to changing course by steps. It doesn't
-  // look nice when the road changes its direction.
-
   if (gpsInfo1.HasSpeed() && gpsInfo2.HasSpeed())
     result.m_speed = e.Extrapolate(gpsInfo1.m_speed, gpsInfo2.m_speed);
+
+  // Continue the last turn instead of holding the previous course until the next fix.
+  if (gpsInfo1.HasBearing() && gpsInfo2.HasBearing())
+  {
+    double delta = gpsInfo2.m_bearing - gpsInfo1.m_bearing;
+    if (delta > 180.0)
+      delta -= 360.0;
+    if (delta < -180.0)
+      delta += 360.0;
+    double const fraction = static_cast<double>(timeAfterPoint2Ms) / static_cast<double>(timeBetweenPointsMs);
+    double bearing = gpsInfo2.m_bearing + delta * fraction;
+    bearing = std::fmod(bearing, 360.0);
+    if (bearing < 0.0)
+      bearing += 360.0;
+    result.m_bearing = bearing;
+  }
 
   return result;
 }
@@ -158,12 +168,13 @@ void Extrapolator::Enable(bool enabled)
 void Extrapolator::ExtrapolatedLocationUpdate(uint64_t locationUpdateCounter)
 {
   location::GpsInfo gpsInfo;
+  uint64_t extrapolationTimeMs = 1;
   {
     std::lock_guard<std::mutex> guard(m_mutex);
     if (locationUpdateCounter != m_locationUpdateCounter)
       return;
 
-    uint64_t const extrapolationTimeMs = kExtrapolationPeriodMs * m_consecutiveRuns;
+    extrapolationTimeMs = kExtrapolationPeriodMs * m_consecutiveRuns;
     if (extrapolationTimeMs < kMaxExtrapolationTimeMs && m_lastGpsInfo.IsValid())
     {
       if (DoesExtrapolationWork())
@@ -173,7 +184,8 @@ void Extrapolator::ExtrapolatedLocationUpdate(uint64_t locationUpdateCounter)
     }
   }
 
-  if (gpsInfo.IsValid())
+  // Only the real fix (time offset 0) moves the arrow. Predicted points were landing off the road.
+  if (extrapolationTimeMs == 0 && gpsInfo.IsValid())
     GetPlatform().RunTask(Platform::Thread::Gui, [this, gpsInfo, locationUpdateCounter]
     {
       {
@@ -204,7 +216,7 @@ void Extrapolator::RunTaskOnBackgroundThread(bool delayed)
 
   if (delayed)
   {
-    auto constexpr period = std::chrono::milliseconds(kExtrapolationPeriodMs);
+    auto const period = std::chrono::milliseconds(kExtrapolationPeriodMs);
     GetPlatform().RunDelayedTask(Platform::Thread::Background, period,
                                  [this, locationUpdateCounter] { ExtrapolatedLocationUpdate(locationUpdateCounter); });
   }

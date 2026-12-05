@@ -7,6 +7,11 @@
 #include "geometry/angles.hpp"
 #include "geometry/point2d.hpp"
 
+#include "base/logging.hpp"
+#include "base/math.hpp"
+
+#include <cmath>
+
 namespace df
 {
 double const kDefault3dScale = 1.0;
@@ -70,6 +75,21 @@ void Navigator::CenterViewport(m2::PointD const & p)
 
 void Navigator::OnSize(int w, int h)
 {
+  // 16384 is the max texture side reported by the Adreno 840 on the phone this build targets.
+  // A 3D toggle that passes GetWidth()/GetHeight() asks for the expanded plane instead, and that
+  // side grows by ~2.4× each time until it passes this limit and the Vulkan resize aborts.
+  int constexpr kMaxTextureSide = 16384;
+  bool const overGpu = w > kMaxTextureSide || h > kMaxTextureSide;
+  bool const overReal = m_surfaceWidth > 0 && w > m_surfaceWidth + 32 && h > m_surfaceHeight + 32;
+  if (w < 2 || h < 2 || overGpu || overReal)
+  {
+    LOG(LERROR, ("Rejected surface size", w, h, "last real", m_surfaceWidth, m_surfaceHeight));
+    return;
+  }
+
+  m_surfaceWidth = w;
+  m_surfaceHeight = h;
+
   m2::RectD const & worldR = df::GetWorldRect();
 
   m_Screen.OnSize(0, 0, w, h);
@@ -289,6 +309,29 @@ void Navigator::Enable3dMode()
   double const angle = m_Screen.CalculateAutoPerspectiveAngle(m_Screen.GetScale());
   if (angle > 0)
     m_Screen.ApplyPerspective(angle, angle, m_Screen.GetAngleFOV());
+}
+
+void Navigator::EnableFixedPerspective()
+{
+  if (m_Screen.isPerspective())
+    return;
+  // ~26 degrees. Wide zooms have a zero automatic angle, so the 3D toggle would otherwise
+  // look like a no-op until the user zoomed in to street level.
+  double constexpr kAngle = math::DegToRad(26.0);
+  m_Screen.ApplyPerspective(kAngle, kAngle, m_Screen.GetAngleFOV());
+}
+
+void Navigator::SetChasePerspective()
+{
+  // 36° stays well inside the projection. 55° makes the 3D plane about 10× larger and the
+  // corrective Move() then throws the map into a corner when the tilt is removed.
+  // Flatten first. Applying the pitch on top of an existing tilt stacks the pan, so two entries
+  // from different states would not land on the same camera.
+  double constexpr kChasePitch = math::DegToRad(36.0);
+  if (m_Screen.isPerspective())
+    m_Screen.ResetPerspective();
+  m_Screen.SetAutoPerspective(false);
+  m_Screen.ApplyPerspective(kChasePitch, kChasePitch, m_Screen.GetAngleFOV());
 }
 
 void Navigator::SetRotationIn3dMode(double rotationAngle)

@@ -744,6 +744,11 @@ public:
   static void SaveTransliteration(bool allowTranslit);
 
   void Allow3dMode(bool allow3d, bool allow3dBuildings);
+  /// Applies the tilted navigation camera without writing the saved 3D preference.
+  void SetAutoPerspective(bool enabled);
+  /// 0 far, 1 medium, 2 close. Used while the 3D chase camera is on.
+  /// When {@code reapply} is set, the chase camera picks up the new distance immediately.
+  void SetChaseZoom(int index, bool reapply);
   static void Save3dMode(bool allow3d, bool allow3dBuildings);
   static void Load3dMode(bool & allow3d, bool & allow3dBuildings);
 

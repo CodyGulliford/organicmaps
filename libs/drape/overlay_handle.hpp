@@ -25,6 +25,9 @@
 
 namespace dp
 {
+/// On the car display, label collision boxes grow so minor roads and POIs drop out.
+void SetSparseCarLabels(bool enabled);
+bool SparseCarLabels();
 enum OverlayRank : uint8_t
 {
   OverlayRank0 = 0,

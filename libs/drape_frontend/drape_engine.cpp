@@ -712,6 +712,12 @@ void DrapeEngine::EnablePerspective()
                                   MessagePriority::Normal);
 }
 
+void DrapeEngine::SetAutoPerspective(bool enabled)
+{
+  m_threadCommutator->PostMessage(ThreadsCommutator::RenderThread, make_unique_dp<SetAutoPerspectiveMessage>(enabled),
+                                  MessagePriority::Normal);
+}
+
 void DrapeEngine::UpdateGpsTrackPoints(std::vector<df::GpsTrackPoint> && toAdd, std::vector<uint32_t> && toRemove)
 {
   m_threadCommutator->PostMessage(ThreadsCommutator::RenderThread,

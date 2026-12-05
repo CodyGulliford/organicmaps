@@ -62,6 +62,7 @@ public:
     SetMapLangIndex,
     SetTerrainLight,
     EnablePerspective,
+    SetAutoPerspective,
     FlushCirclesPack,
     CacheCirclesPack,
     UpdateGpsTrackPoints,

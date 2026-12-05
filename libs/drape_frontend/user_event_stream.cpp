@@ -1,5 +1,6 @@
 #include "drape_frontend/user_event_stream.hpp"
 #include "drape_frontend/animation_system.hpp"
+#include "drape_frontend/my_position_controller.hpp"
 #include "drape_frontend/screen_animations.hpp"
 #include "drape_frontend/screen_operations.hpp"
 #include "drape_frontend/visual_params.hpp"
@@ -192,8 +193,14 @@ ScreenBase const & UserEventStream::ProcessEvents(bool & modelViewChanged, bool 
     {
       ref_ptr<ResizeEvent> resizeEvent = make_ref(e);
       m_navigator.OnSize(resizeEvent->GetWidth(), resizeEvent->GetHeight());
-      if (!m_visibleViewport.IsValid())
-        m_visibleViewport = m2::RectD(0, 0, resizeEvent->GetWidth(), resizeEvent->GetHeight());
+      m2::RectD const surface(0, 0, resizeEvent->GetWidth(), resizeEvent->GetHeight());
+      // Always take the new surface. A previous inset that still fits (the screen grew, or a
+      // split changed the aspect) would keep the old shape and skew the projection.
+      LOG(LINFO,
+          ("Surface", resizeEvent->GetWidth(), resizeEvent->GetHeight(), "aspect",
+           resizeEvent->GetHeight() > 0 ? resizeEvent->GetWidth() / static_cast<double>(resizeEvent->GetHeight()) : 0.0,
+           "visible was", m_visibleViewport));
+      m_visibleViewport = surface;
       viewportChanged = true;
       TouchCancel(m_touches);
       if (m_state == STATE_DOUBLE_TAP_HOLD)
@@ -243,7 +250,7 @@ ScreenBase const & UserEventStream::ProcessEvents(bool & modelViewChanged, bool 
       m_needTrackCenter = false;
       ref_ptr<FollowAndRotateEvent> followEvent = make_ref(e);
       SetFollowAndRotate(followEvent->GetUserPos(), followEvent->GetPixelZero(), followEvent->GetAzimuth(),
-                         followEvent->GetPreferredZoomLevel(), followEvent->GetAutoScale(), true /* isAnim */,
+                         followEvent->GetPreferredZoomLevel(), followEvent->GetAutoScale(), followEvent->IsAnim(),
                          followEvent->GetArrowTarget());
     }
     break;
@@ -251,7 +258,7 @@ ScreenBase const & UserEventStream::ProcessEvents(bool & modelViewChanged, bool 
     {
       m_needTrackCenter = false;
       ref_ptr<SetAutoPerspectiveEvent> perspectiveEvent = make_ref(e);
-      SetAutoPerspective(perspectiveEvent->IsAutoPerspective());
+      SetAutoPerspective(perspectiveEvent->IsAutoPerspective(), perspectiveEvent->ForceVisibleTilt());
     }
     break;
     case UserEvent::EventType::VisibleViewport:
@@ -514,7 +521,10 @@ void UserEventStream::SetScreen(ScreenBase const & target, double duration,
   auto const & current = GetCurrentScreen();
   bool const animate = duration > 0.0 && current != target && IsLocalCameraMove(current, target);
   if (arrowTarget)
-    m_animationSystem.AnimateArrowTo(*arrowTarget, m_eventTime, animate ? duration : 0.0);
+  {
+    double const arrowDuration = duration > 0.0 ? duration : kArrowFollowAnimationTimeSec;
+    m_animationSystem.AnimateArrowTo(*arrowTarget, m_eventTime, arrowDuration);
+  }
   if (animate)
   {
     m_animationSystem.StartMapAnimation({type, current, target, m_eventTime, duration, anchor});
@@ -529,6 +539,10 @@ void UserEventStream::SetFollowAndRotate(m2::PointD const & userPos, m2::PointD 
                                          int preferredZoomLevel, std::optional<double> autoScale, bool isAnim,
                                          std::optional<ArrowPose> const & arrowTarget)
 {
+  // A mode switch is placed after any glide already queued in this batch. Drop that glide before
+  // reading the zoom, or the new camera inherits the old animation's scale.
+  if (!isAnim)
+    m_animationSystem.CancelMapAnimation();
   auto const & current = GetCurrentScreen();
   auto const position = AdjustPointForViewport(userPos, current);
   ScreenBase target = current;
@@ -542,17 +556,38 @@ void UserEventStream::SetFollowAndRotate(m2::PointD const & userPos, m2::PointD 
   double duration = autoScale ? kAutoZoomAnimationTimeSec : kCameraAnimationTimeSec;
   if (keepZoom)
     duration = KeepZoomDuration(duration, scale);
+  auto animType = MapAnimation::Type::Camera;
+  // The camera and the arrow share one linear glide that lasts until the next real fix.
+  if (arrowTarget)
+  {
+    duration = FollowGlideSeconds();
+    animType = MapAnimation::Type::Glide;
+  }
 
-  SetScreen(target, isAnim ? duration : 0.0, arrowTarget, MapAnimation::Type::Camera, pixelPos);
+  SetScreen(target, isAnim ? duration : 0.0, arrowTarget, animType, pixelPos);
 }
 
-void UserEventStream::SetAutoPerspective(bool isAutoPerspective)
+void UserEventStream::ApplyPerspective(bool enabled)
+{
+  // A chase animation must not finish after the tilt changes and put the old screen back.
+  m_animationSystem.CancelMapAnimation();
+  SetAutoPerspective(enabled, true /* forceVisibleTilt */);
+  // Do not call OnSize(GetWidth(), GetHeight()) here. While the tilt is on, those are the expanded
+  // 3D plane (about 2.4× the surface at 36°), not the Android surface. Feeding them back grows the
+  // viewport on every toggle until the GPU texture limit aborts the process. The follow camera is
+  // placed on the viewport the last real Resize stored.
+}
+
+void UserEventStream::SetAutoPerspective(bool isAutoPerspective, bool /* forceVisibleTilt */)
 {
   if (isAutoPerspective)
-    m_navigator.Enable3dMode();
-  else
-    m_navigator.Disable3dMode();
-  m_navigator.SetAutoPerspective(isAutoPerspective);
+  {
+    // Locked chase pitch. Automatic perspective would raise and lower the camera as the zoom changes.
+    m_navigator.SetChasePerspective();
+    return;
+  }
+  m_navigator.Disable3dMode();
+  m_navigator.SetAutoPerspective(false);
 }
 
 double UserEventStream::KeepZoomDuration(double duration, double targetScale) const

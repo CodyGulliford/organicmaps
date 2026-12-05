@@ -42,6 +42,10 @@ public:
 
   void SetAutoPerspective(bool enable);
   void Enable3dMode();
+  /// Tilt used when the current zoom is too wide for the automatic navigation angle.
+  void EnableFixedPerspective();
+  /// Fixed chase pitch. Does not follow the speed-based automatic tilt.
+  void SetChasePerspective();
   void SetRotationIn3dMode(double rotationAngle);
   void Disable3dMode();
 
@@ -65,6 +69,9 @@ private:
   bool m_DoCheckRotationThreshold = false;
   // Do screen rotates during the two fingers scaling.
   bool m_IsRotatingDuringScale = false;
+  /// Last size accepted from a real surface. GetWidth()/GetHeight() while tilted are larger.
+  int m_surfaceWidth = 0;
+  int m_surfaceHeight = 0;
   // Used in DoScale and ScaleByPoint
   bool ScaleImpl(m2::PointD const & newPt1, m2::PointD const & newPt2, m2::PointD const & oldPt1,
                  m2::PointD const & oldPt2, bool skipMinScaleAndBordersCheck, bool doRotateScreen, ScreenBase & screen);

@@ -13,7 +13,7 @@ ArrowAnimation::ArrowAnimation(ArrowPose const & start, ArrowPose const & end, A
 
 ArrowPose ArrowAnimation::GetPose() const
 {
-  double const progress = GetProgress();
+  double const progress = GetLinearProgress();
   return {InterpolatePoint(m_start.m_position, m_end.m_position, progress),
           InterpolateAngle(m_start.m_azimuth, m_end.m_azimuth, progress)};
 }

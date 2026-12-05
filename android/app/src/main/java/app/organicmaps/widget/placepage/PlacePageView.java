@@ -59,6 +59,7 @@ import app.organicmaps.sdk.editor.Editor;
 import app.organicmaps.sdk.location.LocationCompatExtractor;
 import app.organicmaps.sdk.location.LocationListener;
 import app.organicmaps.sdk.location.SensorListener;
+import app.organicmaps.sdk.location.TrackRecorder;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.sdk.util.concurrency.UiThread;
@@ -423,6 +424,7 @@ public class PlacePageView extends Fragment implements View.OnClickListener, Vie
   {
     refreshPreview();
     refreshDetails();
+    offerSavedTrackColor();
     final Location loc = MwmApplication.from(requireContext()).getLocationHelper().getSavedLocation();
     if (mMapObject.isMyPosition())
       refreshMyPosition(loc);
@@ -599,6 +601,18 @@ public class PlacePageView extends Fragment implements View.OnClickListener, Vie
     else
       showCategory = false;
     UiUtils.showIf(showCategory, categoryContainer);
+  }
+
+  private void offerSavedTrackColor()
+  {
+    if (mMapObject == null || !mMapObject.isTrack() || !TrackRecorder.hasSavedTrackColorOffer())
+      return;
+    mFrame.post(() -> {
+      if (!isAdded() || mMapObject == null || !mMapObject.isTrack())
+        return;
+      if (TrackRecorder.consumeSavedTrackColorOffer())
+        showColorDialog();
+    });
   }
 
   void showColorDialog()

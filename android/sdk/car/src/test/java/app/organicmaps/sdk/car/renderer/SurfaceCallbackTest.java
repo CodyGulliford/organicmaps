@@ -25,6 +25,7 @@ import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.MapRenderingListener;
 import app.organicmaps.sdk.display.DisplayManager;
 import app.organicmaps.sdk.location.LocationHelper;
+import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.log.Logger;
 import org.junit.After;
 import org.junit.Before;
@@ -41,12 +42,16 @@ public class SurfaceCallbackTest
   private MockedConstruction<CarPresentation> mPresentations;
   private MockedStatic<ContextCompat> mContextServices;
   private MockedStatic<Logger> mLogger;
+  private MockedStatic<Config> mConfig;
 
   @Before
   public void setUp()
   {
     mRects = mockConstruction(Rect.class);
     mLogger = mockStatic(Logger.class);
+    mConfig = mockStatic(Config.class);
+    mConfig.when(Config::isCarImageQualityReduced).thenReturn(false);
+    mConfig.when(Config::isLargeSpeedometer).thenReturn(false);
     mContextServices = mockStatic(ContextCompat.class);
     mPresentations = mockConstruction(CarPresentation.class);
     final CarContext carContext = mock(CarContext.class);
@@ -68,6 +73,7 @@ public class SurfaceCallbackTest
     mPresentations.close();
     mContextServices.close();
     mLogger.close();
+    mConfig.close();
     mRects.close();
   }
 

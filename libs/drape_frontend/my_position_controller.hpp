@@ -25,6 +25,13 @@ class AnimationSystem;
 
 class DrapeNotifier;
 
+/// 0 far, 1 medium, 2 close. The chase camera reads this on the render thread.
+void SetChaseZoomIndex(int index);
+int ChaseZoomLevel();
+/// How long the arrow and follow camera take to reach the latest real fix.
+void SetFollowGlideSeconds(double seconds);
+double FollowGlideSeconds();
+
 class MyPositionController
 {
 public:
@@ -43,6 +50,13 @@ public:
     // Show map where "usePos" (mercator) placed in "pxZero" on screen and map rotated around "userPos".
     virtual void ChangeModelView(m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero, int zoomLevel,
                                  std::optional<ArrowPose> const & arrowTarget) = 0;
+    /// Place the follow camera immediately. The animated overload lets a running glide finish on the old zoom.
+    virtual void ChangeModelView(m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero, int zoomLevel,
+                                 std::optional<ArrowPose> const & arrowTarget, bool isAnim)
+    {
+      if (isAnim)
+        ChangeModelView(userPos, azimuth, pxZero, zoomLevel, arrowTarget);
+    }
     virtual void ChangeModelView(double autoScale, m2::PointD const & userPos, double azimuth,
                                  m2::PointD const & pxZero, std::optional<ArrowPose> const & arrowTarget) = 0;
   };
@@ -107,6 +121,7 @@ public:
   void DeactivateRouting();
 
   void EnablePerspectiveInRouting(bool enablePerspective);
+  void PlaceFollowCamera(int zoomLevel);
   void EnableAutoZoomInRouting(bool enableAutoZoom);
 
   void StopLocationFollow();
@@ -147,6 +162,8 @@ private:
   bool UpdateViewportWithAutoZoom();
   m2::PointD GetRotationPixelCenter() const;
   m2::PointD GetRoutingRotationPixelCenter() const;
+  m2::RectD PixelAnchorRect() const;
+  m2::PointD ChaseAnchor() const;
 
   ArrowPose GetDrawablePose() const;
   void AnimateArrow(ArrowPose const & oldPose, ScreenBase const & screen);

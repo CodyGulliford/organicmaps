@@ -93,6 +93,10 @@ public class AndroidNativeProvider extends BaseLocationProvider
             .Builder(interval)
             // The quality is a hint to providers on how they should weigh power vs accuracy tradeoffs.
             .setQuality(LocationRequestCompat.QUALITY_HIGH_ACCURACY)
+            // Deliver each fix. A non-zero distance or a batching delay holds the arrow still.
+            .setMinUpdateIntervalMillis(interval)
+            .setMinUpdateDistanceMeters(0f)
+            .setMaxUpdateDelayMillis(0L)
             .build();
 
     // API 31+ provides `fused` provider which aggregates `gps` and `network` and potentially other sensors as well.

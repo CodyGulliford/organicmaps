@@ -30,6 +30,11 @@ public final class Config
 
   private static final String KEY_DOWNLOADER_AUTO = "AutoDownloadEnabled";
   private static final String KEY_PREF_ZOOM_BUTTONS = "ZoomButtonsEnabled";
+  private static final String KEY_PREF_AA_SELECT_MAP_POINTS = "AndroidAutoSelectMapPoints";
+  /** 0 far, 1 medium, 2 close. */
+  private static final String KEY_PREF_CHASE_ZOOM = "AndroidAutoChaseZoom";
+  private static final String KEY_PREF_AA_REDUCE_QUALITY = "AndroidAutoReduceImageQuality";
+  private static final String KEY_PREF_LARGE_SPEEDOMETER = "LargeSpeedometer";
   static final String KEY_PREF_STATISTICS = "StatisticsEnabled";
   private static final String KEY_PREF_USE_GS = "UseGoogleServices";
 
@@ -178,6 +183,57 @@ public final class Config
   public static void setAutodownloadEnabled(boolean enabled)
   {
     setBool(KEY_DOWNLOADER_AUTO, enabled);
+  }
+
+  /** Android Auto map taps select a place only when this is on. Default is off. */
+  public static boolean isAndroidAutoMapPointSelectionEnabled()
+  {
+    return getBool(KEY_PREF_AA_SELECT_MAP_POINTS, false);
+  }
+
+  public static void setAndroidAutoMapPointSelectionEnabled(boolean enabled)
+  {
+    setBool(KEY_PREF_AA_SELECT_MAP_POINTS, enabled);
+  }
+
+  /** 0 far, 1 medium, 2 close. Medium when nothing has been saved. */
+  public static int getChaseZoom()
+  {
+    int index = getInt(KEY_PREF_CHASE_ZOOM, 1);
+    if (index < 0 || index > 2)
+      index = 1;
+    return index;
+  }
+
+  public static void setChaseZoom(int index)
+  {
+    if (index < 0)
+      index = 0;
+    if (index > 2)
+      index = 2;
+    setInt(KEY_PREF_CHASE_ZOOM, index);
+  }
+
+  /** Off keeps the full head-unit pixel size. On renders about 0.75× and the car upscales it. */
+  public static boolean isCarImageQualityReduced()
+  {
+    return getBool(KEY_PREF_AA_REDUCE_QUALITY, false);
+  }
+
+  public static void setCarImageQualityReduced(boolean reduced)
+  {
+    setBool(KEY_PREF_AA_REDUCE_QUALITY, reduced);
+  }
+
+  /** Off is double the original speed box. On fills about half the screen. */
+  public static boolean isLargeSpeedometer()
+  {
+    return getBool(KEY_PREF_LARGE_SPEEDOMETER, false);
+  }
+
+  public static void setLargeSpeedometer(boolean large)
+  {
+    setBool(KEY_PREF_LARGE_SPEEDOMETER, large);
   }
 
   public static boolean showZoomButtons()
