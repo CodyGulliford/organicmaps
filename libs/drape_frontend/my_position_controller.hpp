@@ -28,6 +28,9 @@ class DrapeNotifier;
 /// 0 far, 1 medium, 2 close. The chase camera reads this on the render thread.
 void SetChaseZoomIndex(int index);
 int ChaseZoomLevel();
+/// How long the arrow and follow camera take to reach the latest real fix.
+void SetFollowGlideSeconds(double seconds);
+double FollowGlideSeconds();
 
 class MyPositionController
 {

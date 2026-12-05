@@ -4,6 +4,7 @@ import static app.organicmaps.sdk.util.Utils.dimen;
 
 import android.location.Location;
 import android.text.TextUtils;
+import android.util.DisplayMetrics;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -24,6 +25,8 @@ import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.maplayer.traffic.TrafficManager;
 import app.organicmaps.sdk.routing.RoutingController;
 import app.organicmaps.sdk.routing.RoutingInfo;
+import app.organicmaps.sdk.util.Config;
+import app.organicmaps.sdk.util.SpeedometerMode;
 import app.organicmaps.sdk.util.StringUtils;
 import app.organicmaps.sdk.widget.roadshield.RoadShieldUtils;
 import app.organicmaps.sdk.widgets.lanes.LanesView;
@@ -54,6 +57,8 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
   private final LanesView mLanesView;
   @NonNull
   private final CombinedSpeedView mSpeedView;
+  private int mSpeedometerHeightPx;
+  private int mSpeedometerWidthPx;
   @NonNull
   private final CombinedSpeedViewController mSpeedController;
 
@@ -94,6 +99,27 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
 
     mSpeedView = mTopFrame.findViewById(R.id.nav_speed_limit);
     mSpeedController = new CombinedSpeedViewController(mSpeedView);
+    mSpeedometerHeightPx = mSpeedView.getLayoutParams().height;
+    mSpeedometerWidthPx = mSpeedView.getLayoutParams().width;
+    mSpeedView.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+      @NonNull
+      private final SpeedometerMode.Listener mListener =
+          () -> mSpeedView.post(NavigationController.this::applySpeedometerSize);
+
+      @Override
+      public void onViewAttachedToWindow(@NonNull View v)
+      {
+        SpeedometerMode.addListener(mListener);
+        applySpeedometerSize();
+      }
+
+      @Override
+      public void onViewDetachedFromWindow(@NonNull View v)
+      {
+        SpeedometerMode.removeListener(mListener);
+      }
+    });
+    applySpeedometerSize();
     updateCurrentSpeed();
 
     // Blank rectangle below the navbar that hides menu content behind it.
@@ -330,6 +356,31 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
         type = Framework.nativeGetSpeedLimitSignType(startPoint.getLat(), startPoint.getLon());
     }
     mSpeedController.setShape(type == Framework.SpeedLimitSignType.MUTCD ? Shape.Square : Shape.Circle);
+  }
+
+  private void applySpeedometerSize()
+  {
+    final ViewGroup.LayoutParams layoutParams = mSpeedView.getLayoutParams();
+    if (Config.isLargeSpeedometer())
+    {
+      final DisplayMetrics metrics = mSpeedView.getResources().getDisplayMetrics();
+      if (metrics.widthPixels >= metrics.heightPixels)
+      {
+        layoutParams.width = Math.max(1, metrics.widthPixels / 2);
+        layoutParams.height = Math.max(1, metrics.heightPixels);
+      }
+      else
+      {
+        layoutParams.width = Math.max(1, metrics.widthPixels);
+        layoutParams.height = Math.max(1, metrics.heightPixels / 2);
+      }
+    }
+    else
+    {
+      layoutParams.width = mSpeedometerWidthPx;
+      layoutParams.height = mSpeedometerHeightPx;
+    }
+    mSpeedView.setLayoutParams(layoutParams);
   }
 
   private void updateCurrentSpeed()

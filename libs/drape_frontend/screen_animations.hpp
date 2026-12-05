@@ -16,7 +16,9 @@ public:
     Camera,
     Pan,
     Zoom,
-    Fling
+    Fling,
+    // Linear glide between GPS fixes. The eased camera curve arrives early and then jumps.
+    Glide
   };
 
   MapAnimation(Type type, ScreenBase const & start, ScreenBase const & end, AnimationClock::time_point requestedAt,

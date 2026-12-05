@@ -81,6 +81,7 @@ public class LocationHelper
   private boolean mInFirstRun;
   private boolean mActive;
   private boolean mCarSessionActive;
+  private long mLastFusedFixNanos = -1;
   private boolean mNativeFallback;
   private long mFusedAcquisitionStartedNanos = -1;
   private long mLastUsableFusedFixNanos = -1;
@@ -439,6 +440,29 @@ public class LocationHelper
         && mSavedLocation.getElapsedRealtimeNanos() <= SystemClock.elapsedRealtimeNanos())
     {
       Logger.d(TAG, "The new " + location + " is older than the saved " + mSavedLocation);
+      return;
+    }
+
+    final long fixAgeNanos = SystemClock.elapsedRealtimeNanos() - location.getElapsedRealtimeNanos();
+    if (fixAgeNanos > TimeUnit.SECONDS.toNanos(8))
+    {
+      Logger.d(TAG, "Stale fix dropped " + location);
+      return;
+    }
+
+    // One source. A fresh fused fix wins over a satellite sample, which often disagrees and jumps the arrow.
+    if (LocationUtils.isFromFusedProvider(location))
+      mLastFusedFixNanos = location.getElapsedRealtimeNanos();
+    else if (LocationUtils.isFromGpsProvider(location) && mLastFusedFixNanos >= 0
+             && location.getElapsedRealtimeNanos() - mLastFusedFixNanos < TimeUnit.SECONDS.toNanos(2))
+    {
+      Logger.d(TAG, "Satellite fix dropped while fused is current");
+      return;
+    }
+
+    if (location.hasAccuracy() && location.getAccuracy() > 75f && !LocationUtils.isFromGpsProvider(location))
+    {
+      Logger.d(TAG, "Inaccurate fix dropped " + location);
       return;
     }
 

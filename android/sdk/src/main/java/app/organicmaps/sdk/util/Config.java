@@ -34,6 +34,7 @@ public final class Config
   /** 0 far, 1 medium, 2 close. */
   private static final String KEY_PREF_CHASE_ZOOM = "AndroidAutoChaseZoom";
   private static final String KEY_PREF_AA_REDUCE_QUALITY = "AndroidAutoReduceImageQuality";
+  private static final String KEY_PREF_LARGE_SPEEDOMETER = "LargeSpeedometer";
   static final String KEY_PREF_STATISTICS = "StatisticsEnabled";
   private static final String KEY_PREF_USE_GS = "UseGoogleServices";
 
@@ -222,6 +223,17 @@ public final class Config
   public static void setCarImageQualityReduced(boolean reduced)
   {
     setBool(KEY_PREF_AA_REDUCE_QUALITY, reduced);
+  }
+
+  /** Off is double the original speed box. On fills about half the screen. */
+  public static boolean isLargeSpeedometer()
+  {
+    return getBool(KEY_PREF_LARGE_SPEEDOMETER, false);
+  }
+
+  public static void setLargeSpeedometer(boolean large)
+  {
+    setBool(KEY_PREF_LARGE_SPEEDOMETER, large);
   }
 
   public static boolean showZoomButtons()

@@ -51,6 +51,7 @@ public class SurfaceCallbackTest
     mLogger = mockStatic(Logger.class);
     mConfig = mockStatic(Config.class);
     mConfig.when(Config::isCarImageQualityReduced).thenReturn(false);
+    mConfig.when(Config::isLargeSpeedometer).thenReturn(false);
     mContextServices = mockStatic(ContextCompat.class);
     mPresentations = mockConstruction(CarPresentation.class);
     final CarContext carContext = mock(CarContext.class);

@@ -22,6 +22,8 @@ protected:
   }
 
   double GetTimeFraction() const { return m_timeFraction; }
+  // Constant speed between GPS fixes. The eased curve arrives early and then sits, which looks like a jump.
+  double GetLinearProgress() const { return m_timeFraction; }
   double GetProgress() const
   {
     double const remaining = 1.0 - m_timeFraction;

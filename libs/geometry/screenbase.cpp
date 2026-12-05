@@ -79,10 +79,17 @@ void ScreenBase::UpdateDependentParameters()
   double constexpr kEps = 1.0E-5;
   double const angle = CalculatePerspectiveAngle(m_Scale);
   m_isPerspective = angle > 0.0;
-  if (std::fabs(angle - m_3dAngleX) > kEps)
+  double const aspect = m_ViewportRect.SizeY() > 1.0 ? m_ViewportRect.SizeX() / m_ViewportRect.SizeY() : 1.0;
+  bool const aspectChanged = std::fabs(aspect - m_perspectiveAspect) > kEps;
+  // Rebuild the tilt when the angle OR the surface shape changes. A wide or narrow head unit
+  // otherwise keeps the previous projection and the map looks skewed.
+  if (m_isPerspective && (std::fabs(angle - m_3dAngleX) > kEps || aspectChanged))
   {
-    m_3dMaxAngleX = angle;
-    m_3dScale = CalculateScale3d(angle);
+    if (std::fabs(angle - m_3dAngleX) > kEps)
+    {
+      m_3dMaxAngleX = angle;
+      m_3dScale = CalculateScale3d(angle);
+    }
     SetRotationAngle(angle);
   }
 }
@@ -199,8 +206,17 @@ void ScreenBase::Rotate(double angle)
 
 void ScreenBase::OnSize(m2::RectI const & r)
 {
+  double const oldH = m_ViewportRect.SizeY();
   m_ViewportRect = m2::RectD(r);
   UpdateDependentParameters();
+  // The tilt pans by a fraction of the screen height. A split-screen resize has to redo that pan
+  // or the horizon sits at the old angle.
+  if (m_isPerspective && oldH > 1.0)
+  {
+    double const dy = (m_ViewportRect.SizeY() - oldH) * (m_3dScale - 1.0) / 2.0;
+    if (std::fabs(dy) > 0.5)
+      Move(0.0, dy);
+  }
 }
 
 void ScreenBase::OnSize(int x0, int y0, int w, int h)
@@ -376,7 +392,12 @@ void ScreenBase::SetRotationAngle(double rotationAngle)
 
   Matrix3dT projectionM = math::Zero<double, 4>();
   m_3dFarZ = cameraZ + 2.0 * sin(m_3dAngleX) * m_3dScale;
-  projectionM(0, 0) = projectionM(1, 1) = cameraZ;
+  // NDC stretches x and y to the same -1..1 range. Scale x by the surface aspect so a square of
+  // pixels stays square on a wide car screen and on a narrow split.
+  double const aspect = m_ViewportRect.SizeY() > 1.0 ? m_ViewportRect.SizeX() / m_ViewportRect.SizeY() : 1.0;
+  m_perspectiveAspect = aspect;
+  projectionM(0, 0) = cameraZ * aspect;
+  projectionM(1, 1) = cameraZ;
   projectionM(2, 2) = m_3dAngleX != 0.0 ? (m_3dFarZ + m_3dNearZ) / (m_3dFarZ - m_3dNearZ) : 0.0;
   projectionM(2, 3) = 1.0;
   projectionM(3, 2) = m_3dAngleX != 0.0 ? -2.0 * m_3dFarZ * m_3dNearZ / (m_3dFarZ - m_3dNearZ) : 0.0;

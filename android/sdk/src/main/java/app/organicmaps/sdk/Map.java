@@ -237,6 +237,8 @@ public final class Map
   public void onSurfaceChanged(final Context context, final Surface surface, Rect surfaceFrame,
                                boolean isSurfaceCreating, int surfaceDpi)
   {
+    Logger.i(TAG, "surface " + surfaceFrame.width() + "x" + surfaceFrame.height() + " dpi " + surfaceDpi
+                      + " visualScale " + (surfaceDpi / 160.0) + " display " + mDisplayType);
     Logger.d(TAG, "mSurfaceCreated = " + mSurfaceCreated);
     if (!mSurfaceCreated || (!mRequireResize && isSurfaceCreating))
       return;

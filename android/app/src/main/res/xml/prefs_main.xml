@@ -49,6 +49,13 @@
       android:defaultValue="false"
       android:order="2" />
     <SwitchPreferenceCompat
+      android:key="@string/pref_large_speedometer"
+      android:title="@string/pref_large_speedometer_title"
+      app:singleLineTitle="false"
+      android:summary="@string/pref_large_speedometer_summary"
+      android:defaultValue="false"
+      android:order="2" />
+    <SwitchPreferenceCompat
       android:key="@string/pref_3d_buildings"
       android:title="@string/pref_map_3d_buildings_title"
       app:singleLineTitle="false"

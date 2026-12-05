@@ -22,6 +22,7 @@ import app.organicmaps.sdk.car.renderer.CarSurfaceBudget;
 import app.organicmaps.sdk.car.renderer.Renderer;
 import app.organicmaps.sdk.car.screens.BaseMapScreen;
 import app.organicmaps.sdk.util.Config;
+import app.organicmaps.sdk.util.SpeedometerMode;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -74,6 +75,8 @@ public class SettingsScreen extends BaseMapScreen
       Config.setCarImageQualityReduced(enabled);
       CarSurfaceBudget.requestRelayout();
     }));
+    items.add(
+        createSharedPrefsToggle(R.string.aa_large_speedometer, Config::isLargeSpeedometer, SpeedometerMode::setLarge));
     items.add(create3dBuildingsItem());
     items.add(createSharedPrefsToggle(R.string.big_font, Config::isLargeFontsSize, Config::setLargeFontsSize));
     items.add(createHelpItem());

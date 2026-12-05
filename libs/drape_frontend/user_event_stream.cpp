@@ -1,5 +1,6 @@
 #include "drape_frontend/user_event_stream.hpp"
 #include "drape_frontend/animation_system.hpp"
+#include "drape_frontend/my_position_controller.hpp"
 #include "drape_frontend/screen_animations.hpp"
 #include "drape_frontend/screen_operations.hpp"
 #include "drape_frontend/visual_params.hpp"
@@ -192,8 +193,14 @@ ScreenBase const & UserEventStream::ProcessEvents(bool & modelViewChanged, bool 
     {
       ref_ptr<ResizeEvent> resizeEvent = make_ref(e);
       m_navigator.OnSize(resizeEvent->GetWidth(), resizeEvent->GetHeight());
-      if (!m_visibleViewport.IsValid())
-        m_visibleViewport = m2::RectD(0, 0, resizeEvent->GetWidth(), resizeEvent->GetHeight());
+      m2::RectD const surface(0, 0, resizeEvent->GetWidth(), resizeEvent->GetHeight());
+      // Always take the new surface. A previous inset that still fits (the screen grew, or a
+      // split changed the aspect) would keep the old shape and skew the projection.
+      LOG(LINFO,
+          ("Surface", resizeEvent->GetWidth(), resizeEvent->GetHeight(), "aspect",
+           resizeEvent->GetHeight() > 0 ? resizeEvent->GetWidth() / static_cast<double>(resizeEvent->GetHeight()) : 0.0,
+           "visible was", m_visibleViewport));
+      m_visibleViewport = surface;
       viewportChanged = true;
       TouchCancel(m_touches);
       if (m_state == STATE_DOUBLE_TAP_HOLD)
@@ -545,11 +552,15 @@ void UserEventStream::SetFollowAndRotate(m2::PointD const & userPos, m2::PointD 
   double duration = autoScale ? kAutoZoomAnimationTimeSec : kCameraAnimationTimeSec;
   if (keepZoom)
     duration = KeepZoomDuration(duration, scale);
-  // The arrow is glued to this camera move. A 200 ms ease trails a 10 Hz fix; keep both snappy.
-  if (arrowTarget && duration > kArrowFollowAnimationTimeSec)
-    duration = kArrowFollowAnimationTimeSec;
+  auto animType = MapAnimation::Type::Camera;
+  // The camera and the arrow share one linear glide that lasts until the next real fix.
+  if (arrowTarget)
+  {
+    duration = FollowGlideSeconds();
+    animType = MapAnimation::Type::Glide;
+  }
 
-  SetScreen(target, isAnim ? duration : 0.0, arrowTarget, MapAnimation::Type::Camera, pixelPos);
+  SetScreen(target, isAnim ? duration : 0.0, arrowTarget, animType, pixelPos);
 }
 
 void UserEventStream::ApplyPerspective(bool enabled)

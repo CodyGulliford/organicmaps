@@ -25,8 +25,12 @@ MapAnimation::Pose MapAnimation::GetPose(ScreenBase const & screen, std::optiona
 void MapAnimation::Apply(ScreenBase & screen) const
 {
   double const t = GetTimeFraction();
-  // The fling's speed falls as 1 - t². The position curve is its normalized integral.
-  Apply(screen, m_type == Type::Fling ? t * (3.0 - t * t) * 0.5 : GetProgress());
+  double progress = GetProgress();
+  if (m_type == Type::Fling)
+    progress = t * (3.0 - t * t) * 0.5;
+  else if (m_type == Type::Glide)
+    progress = t;
+  Apply(screen, progress);
 }
 
 void MapAnimation::Apply(ScreenBase & screen, double progress) const

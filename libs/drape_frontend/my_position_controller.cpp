@@ -152,6 +152,25 @@ void SetChaseZoomIndex(int index)
   g_chaseZoomIndex.store(index);
 }
 
+namespace
+{
+std::atomic<double> g_followGlideSec{0.25};
+}  // namespace
+
+void SetFollowGlideSeconds(double seconds)
+{
+  if (seconds < 0.08)
+    seconds = 0.08;
+  if (seconds > 1.2)
+    seconds = 1.2;
+  g_followGlideSec.store(seconds);
+}
+
+double FollowGlideSeconds()
+{
+  return g_followGlideSec.load();
+}
+
 int ChaseZoomLevel()
 {
   int index = g_chaseZoomIndex.load();
@@ -234,7 +253,12 @@ void MyPositionController::OnUpdateScreen(ScreenBase const & screen)
 
 void MyPositionController::SetVisibleViewport(m2::RectD const & rect)
 {
+  if (m_visiblePixelRect == rect)
+    return;
   m_visiblePixelRect = rect;
+  // The chase anchor is a fraction of this rect. A new aspect has to move it, not keep the old pixel.
+  if (m_enablePerspectiveInRouting && m_mode == location::FollowAndRotate)
+    UpdateViewport(kDoNotChangeZoom);
 }
 
 void MyPositionController::SetListener(ref_ptr<MyPositionController::Listener> listener)
@@ -845,6 +869,10 @@ m2::PointD MyPositionController::GetRoutingRotationPixelCenter() const
 
 m2::RectD MyPositionController::PixelAnchorRect() const
 {
+  // A visible rect that is not inside the GL surface is from another coordinate space. Ignore it.
+  if (!m_pixelRect.IsEmptyInterior() &&
+      (m_visiblePixelRect.IsEmptyInterior() || !m_pixelRect.IsRectInside(m_visiblePixelRect)))
+    return m_pixelRect;
   if (!m_visiblePixelRect.IsEmptyInterior())
     return m_visiblePixelRect;
   return m_pixelRect;
@@ -888,11 +916,12 @@ void MyPositionController::AnimateArrow(ArrowPose const & oldPose, ScreenBase co
   }
 
   m_animationSystem.HoldArrowPose(oldPose);
-  // Glide across the gap since the previous fix, but don't trail it by the full camera ease.
-  double duration = kArrowFollowAnimationTimeSec;
+  // Glide across the measured gap until the next real fix. A short ease arrives early and then jumps.
+  double duration = 0.2;
   double const sinceLastFix = m_updateLocationTimer.ElapsedSeconds();
-  if (sinceLastFix > duration)
-    duration = std::min(sinceLastFix, kCameraAnimationTimeSec);
+  if (sinceLastFix >= 0.03 && sinceLastFix <= 1.2)
+    duration = sinceLastFix;
+  SetFollowGlideSeconds(duration);
 
   if (m_listener && IsModeChangeViewport() && !m_needBlockAnimation)
   {

@@ -168,12 +168,13 @@ void Extrapolator::Enable(bool enabled)
 void Extrapolator::ExtrapolatedLocationUpdate(uint64_t locationUpdateCounter)
 {
   location::GpsInfo gpsInfo;
+  uint64_t extrapolationTimeMs = 1;
   {
     std::lock_guard<std::mutex> guard(m_mutex);
     if (locationUpdateCounter != m_locationUpdateCounter)
       return;
 
-    uint64_t const extrapolationTimeMs = kExtrapolationPeriodMs * m_consecutiveRuns;
+    extrapolationTimeMs = kExtrapolationPeriodMs * m_consecutiveRuns;
     if (extrapolationTimeMs < kMaxExtrapolationTimeMs && m_lastGpsInfo.IsValid())
     {
       if (DoesExtrapolationWork())
@@ -183,7 +184,8 @@ void Extrapolator::ExtrapolatedLocationUpdate(uint64_t locationUpdateCounter)
     }
   }
 
-  if (gpsInfo.IsValid())
+  // Only the real fix (time offset 0) moves the arrow. Predicted points were landing off the road.
+  if (extrapolationTimeMs == 0 && gpsInfo.IsValid())
     GetPlatform().RunTask(Platform::Thread::Gui, [this, gpsInfo, locationUpdateCounter]
     {
       {

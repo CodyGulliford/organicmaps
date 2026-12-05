@@ -33,6 +33,7 @@ import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.NetworkPolicy;
 import app.organicmaps.sdk.util.PowerManagment;
 import app.organicmaps.sdk.util.SharedPropertiesUtils;
+import app.organicmaps.sdk.util.SpeedometerMode;
 import app.organicmaps.sdk.util.log.LogsManager;
 import app.organicmaps.util.ThemeSwitcher;
 import app.organicmaps.util.Utils;
@@ -59,6 +60,7 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
     initZoomPrefsCallbacks();
     initAndroidAutoMapPointSelectionPrefsCallbacks();
     initAndroidAutoImageQualityPrefsCallbacks();
+    initLargeSpeedometerPrefsCallbacks();
     initMapStylePrefsCallbacks();
     initAutoDownloadPrefsCallbacks();
     initLargeFontSizePrefsCallbacks();
@@ -528,6 +530,17 @@ public class SettingsPrefsFragment extends BaseXmlSettingsFragment implements La
     pref.setOnPreferenceChangeListener((preference, newValue) -> {
       Config.setCarImageQualityReduced((boolean) newValue);
       CarSurfaceBudget.requestRelayout();
+      return true;
+    });
+  }
+
+  private void initLargeSpeedometerPrefsCallbacks()
+  {
+    final Preference pref = getPreference(getString(R.string.pref_large_speedometer));
+
+    ((TwoStatePreference) pref).setChecked(Config.isLargeSpeedometer());
+    pref.setOnPreferenceChangeListener((preference, newValue) -> {
+      SpeedometerMode.setLarge((boolean) newValue);
       return true;
     });
   }
