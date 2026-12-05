@@ -157,6 +157,8 @@ public:
   void ChangeModelView(m2::RectD const & rect, std::optional<ArrowPose> const & arrowTarget) override;
   void ChangeModelView(m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero, int preferredZoomLevel,
                        std::optional<ArrowPose> const & arrowTarget) override;
+  void ChangeModelView(m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero, int preferredZoomLevel,
+                       std::optional<ArrowPose> const & arrowTarget, bool isAnim) override;
   void ChangeModelView(double autoScale, m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero,
                        std::optional<ArrowPose> const & arrowTarget) override;
 

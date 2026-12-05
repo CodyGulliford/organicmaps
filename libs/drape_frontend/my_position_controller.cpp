@@ -933,6 +933,21 @@ void MyPositionController::AnimateArrow(ArrowPose const & oldPose, ScreenBase co
   m_animationSystem.AnimateArrowTo(target, AnimationClock::now(), duration);
 }
 
+void MyPositionController::PlaceFollowCamera(int zoomLevel)
+{
+  if (!m_listener || !m_isPositionAssigned || IsWaitingForLocation() || m_needBlockAnimation)
+    return;
+  if (m_mode != location::Follow && m_mode != location::FollowAndRotate)
+    return;
+
+  bool const chase = m_enablePerspectiveInRouting;
+  m2::PointD const anchor = chase ? ChaseAnchor() : PixelAnchorRect().Center();
+  double const azimuth = m_mode == location::FollowAndRotate && m_isDirectionAssigned ? m_drawDirection : 0.0;
+  // No arrow target: duration 0 would cancel the position glide. The camera itself must not ease,
+  // or the in-flight GPS animation lands on the previous zoom and pitch.
+  m_listener->ChangeModelView(m_position, azimuth, anchor, zoomLevel, std::nullopt, false /* isAnim */);
+}
+
 void MyPositionController::EnablePerspectiveInRouting(bool enablePerspective)
 {
   m_enablePerspectiveInRouting = enablePerspective;
@@ -940,26 +955,22 @@ void MyPositionController::EnablePerspectiveInRouting(bool enablePerspective)
   m_isDirtyAutoZoom = false;
   if (!enablePerspective)
   {
-    // ResetPerspective only undoes its own pan. Re-seat the flat camera or that pan is left behind
-    // and, once the view is rotated, the map sits in a corner.
+    // Pitch is already 0. Put the flat camera on the centre. Keeping the chase anchor leaves the
+    // map looking shifted until the next orientation change runs OnSize.
     if (m_isPositionAssigned && (m_mode == location::Follow || m_mode == location::FollowAndRotate))
     {
       if (!m_isInRouting && m_mode == location::FollowAndRotate)
         ChangeMode(location::Follow);
-      double const azimuth = m_mode == location::FollowAndRotate && m_isDirectionAssigned ? m_drawDirection : 0.0;
-      m2::PointD const anchor =
-          m_mode == location::FollowAndRotate ? GetRoutingRotationPixelCenter() : PixelAnchorRect().Center();
-      ChangeModelView(m_position, azimuth, anchor, kDoNotChangeZoom);
+      PlaceFollowCamera(kDoNotChangeZoom);
     }
     return;
   }
   if (!m_isPositionAssigned)
     return;
-  // Keep the camera on the arrow. A pan is pulled back on the next fix.
   if (m_mode != location::FollowAndRotate)
     ChangeMode(location::FollowAndRotate);
   m_enableAutoZoomInRouting = false;
-  UpdateViewport(ChaseZoomLevel());
+  PlaceFollowCamera(ChaseZoomLevel());
 }
 
 void MyPositionController::EnableAutoZoomInRouting(bool enableAutoZoom)

@@ -250,7 +250,7 @@ ScreenBase const & UserEventStream::ProcessEvents(bool & modelViewChanged, bool 
       m_needTrackCenter = false;
       ref_ptr<FollowAndRotateEvent> followEvent = make_ref(e);
       SetFollowAndRotate(followEvent->GetUserPos(), followEvent->GetPixelZero(), followEvent->GetAzimuth(),
-                         followEvent->GetPreferredZoomLevel(), followEvent->GetAutoScale(), true /* isAnim */,
+                         followEvent->GetPreferredZoomLevel(), followEvent->GetAutoScale(), followEvent->IsAnim(),
                          followEvent->GetArrowTarget());
     }
     break;
@@ -539,6 +539,10 @@ void UserEventStream::SetFollowAndRotate(m2::PointD const & userPos, m2::PointD 
                                          int preferredZoomLevel, std::optional<double> autoScale, bool isAnim,
                                          std::optional<ArrowPose> const & arrowTarget)
 {
+  // A mode switch is placed after any glide already queued in this batch. Drop that glide before
+  // reading the zoom, or the new camera inherits the old animation's scale.
+  if (!isAnim)
+    m_animationSystem.CancelMapAnimation();
   auto const & current = GetCurrentScreen();
   auto const position = AdjustPointForViewport(userPos, current);
   ScreenBase target = current;
@@ -568,6 +572,18 @@ void UserEventStream::ApplyPerspective(bool enabled)
   // A chase animation must not finish after the tilt changes and put the old screen back.
   m_animationSystem.CancelMapAnimation();
   SetAutoPerspective(enabled, true /* forceVisibleTilt */);
+  // Orientation runs OnSize, which rebuilds the projection and pulls the screen back inside the
+  // world. A mode switch does not change the surface size, so Resize() skips that work.
+  int const width = m_navigator.Screen().GetWidth();
+  int const height = m_navigator.Screen().GetHeight();
+  if (width > 1 && height > 1)
+  {
+    m_navigator.OnSize(width, height);
+    m2::RectD const surface(0, 0, width, height);
+    if (m_visibleViewport.SizeX() < 2.0 || m_visibleViewport.SizeY() < 2.0 || !surface.IsRectInside(m_visibleViewport))
+      m_visibleViewport = surface;
+    LOG(LINFO, ("View mode surface", width, height, "perspective", enabled, "visible", m_visibleViewport));
+  }
 }
 
 void UserEventStream::SetAutoPerspective(bool isAutoPerspective, bool /* forceVisibleTilt */)

@@ -270,12 +270,13 @@ public:
   {}
 
   FollowAndRotateEvent(m2::PointD const & userPos, m2::PointD const & pixelZero, double azimuth, int preferredZoomLevel,
-                       std::optional<ArrowPose> const & arrowTarget = std::nullopt)
+                       std::optional<ArrowPose> const & arrowTarget = std::nullopt, bool isAnim = true)
     : m_userPos(userPos)
     , m_pixelZero(pixelZero)
     , m_azimuth(azimuth)
     , m_preferredZoomLevel(preferredZoomLevel)
     , m_arrowTarget(arrowTarget)
+    , m_isAnim(isAnim)
   {}
 
   EventType GetType() const override { return UserEvent::EventType::FollowAndRotate; }
@@ -286,6 +287,7 @@ public:
   int GetPreferredZoomLevel() const { return m_preferredZoomLevel; }
   std::optional<double> GetAutoScale() const { return m_autoScale; }
   std::optional<ArrowPose> const & GetArrowTarget() const { return m_arrowTarget; }
+  bool IsAnim() const { return m_isAnim; }
 
 private:
   m2::PointD m_userPos;
@@ -294,6 +296,7 @@ private:
   int m_preferredZoomLevel;
   std::optional<double> m_autoScale;
   std::optional<ArrowPose> m_arrowTarget;
+  bool m_isAnim = true;
 };
 
 class SetAutoPerspectiveEvent : public UserEvent

@@ -730,8 +730,11 @@ void FrontendRenderer::AcceptMessage(ref_ptr<Message> message)
     ref_ptr<SetAutoPerspectiveMessage> const msg = message;
     bool const enable = msg->IsEnabled();
     m_enablePerspectiveInNavigation = enable;
-    // Apply the pitch before the chase camera reads the screen.
+    // Pitch, then the same surface rebuild orientation runs, then place the camera.
+    // The placement is queued after this, so it wins over a follow event already in the queue.
     m_userEventStream.ApplyPerspective(enable);
+    m_myPositionController->OnUpdateScreen(m_userEventStream.GetCurrentScreen());
+    m_myPositionController->SetVisibleViewport(m_userEventStream.GetVisibleViewport());
     m_myPositionController->EnablePerspectiveInRouting(enable);
     break;
   }
@@ -2789,7 +2792,14 @@ void FrontendRenderer::ChangeModelView(m2::RectD const & rect, std::optional<Arr
 void FrontendRenderer::ChangeModelView(m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero,
                                        int preferredZoomLevel, std::optional<ArrowPose> const & arrowTarget)
 {
-  AddUserEvent(make_unique_dp<FollowAndRotateEvent>(userPos, pxZero, azimuth, preferredZoomLevel, arrowTarget));
+  ChangeModelView(userPos, azimuth, pxZero, preferredZoomLevel, arrowTarget, true /* isAnim */);
+}
+
+void FrontendRenderer::ChangeModelView(m2::PointD const & userPos, double azimuth, m2::PointD const & pxZero,
+                                       int preferredZoomLevel, std::optional<ArrowPose> const & arrowTarget,
+                                       bool isAnim)
+{
+  AddUserEvent(make_unique_dp<FollowAndRotateEvent>(userPos, pxZero, azimuth, preferredZoomLevel, arrowTarget, isAnim));
 }
 
 void FrontendRenderer::ChangeModelView(double autoScale, m2::PointD const & userPos, double azimuth,

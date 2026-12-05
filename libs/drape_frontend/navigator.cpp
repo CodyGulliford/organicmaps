@@ -309,9 +309,11 @@ void Navigator::SetChasePerspective()
 {
   // 36° stays well inside the projection. 55° makes the 3D plane about 10× larger and the
   // corrective Move() then throws the map into a corner when the tilt is removed.
+  // Flatten first. Applying the pitch on top of an existing tilt stacks the pan, so two entries
+  // from different states would not land on the same camera.
   double constexpr kChasePitch = math::DegToRad(36.0);
-  if (m_Screen.isPerspective() && std::fabs(m_Screen.GetRotationAngle() - kChasePitch) < 1e-3)
-    return;
+  if (m_Screen.isPerspective())
+    m_Screen.ResetPerspective();
   m_Screen.SetAutoPerspective(false);
   m_Screen.ApplyPerspective(kChasePitch, kChasePitch, m_Screen.GetAngleFOV());
 }
@@ -323,8 +325,14 @@ void Navigator::SetRotationIn3dMode(double rotationAngle)
 
 void Navigator::Disable3dMode()
 {
-  if (m_Screen.isPerspective())
-    m_Screen.ResetPerspective();
+  if (!m_Screen.isPerspective())
+    return;
+  // m_Scale is mercator per pixel of the expanded 3D rect. After the rect shrinks back to the
+  // surface, the same scale would show a smaller map. Keep the world window.
+  double const scale3d = m_Screen.GetScale3d();
+  m_Screen.ResetPerspective();
+  if (scale3d > 1.0)
+    m_Screen.SetScale(m_Screen.GetScale() * scale3d);
 }
 
 m2::AnyRectD ToRotated(Navigator const & navigator, m2::RectD const & rect)
