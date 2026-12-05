@@ -402,6 +402,9 @@ private:
   drape_ptr<SelectObjectMessage> m_selectObjectMessage;
 
   bool m_needRestoreSize;
+  /// Last viewport accepted for the GPU. Larger sizes are the expanded 3D plane, not a new surface.
+  uint32_t m_realSurfaceWidth = 0;
+  uint32_t m_realSurfaceHeight = 0;
 
   bool m_trafficEnabled;
   bool m_transitSchemeEnabled = false;

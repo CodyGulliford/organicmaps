@@ -572,18 +572,10 @@ void UserEventStream::ApplyPerspective(bool enabled)
   // A chase animation must not finish after the tilt changes and put the old screen back.
   m_animationSystem.CancelMapAnimation();
   SetAutoPerspective(enabled, true /* forceVisibleTilt */);
-  // Orientation runs OnSize, which rebuilds the projection and pulls the screen back inside the
-  // world. A mode switch does not change the surface size, so Resize() skips that work.
-  int const width = m_navigator.Screen().GetWidth();
-  int const height = m_navigator.Screen().GetHeight();
-  if (width > 1 && height > 1)
-  {
-    m_navigator.OnSize(width, height);
-    m2::RectD const surface(0, 0, width, height);
-    if (m_visibleViewport.SizeX() < 2.0 || m_visibleViewport.SizeY() < 2.0 || !surface.IsRectInside(m_visibleViewport))
-      m_visibleViewport = surface;
-    LOG(LINFO, ("View mode surface", width, height, "perspective", enabled, "visible", m_visibleViewport));
-  }
+  // Do not call OnSize(GetWidth(), GetHeight()) here. While the tilt is on, those are the expanded
+  // 3D plane (about 2.4× the surface at 36°), not the Android surface. Feeding them back grows the
+  // viewport on every toggle until the GPU texture limit aborts the process. The follow camera is
+  // placed on the viewport the last real Resize stored.
 }
 
 void UserEventStream::SetAutoPerspective(bool isAutoPerspective, bool /* forceVisibleTilt */)

@@ -730,8 +730,8 @@ void FrontendRenderer::AcceptMessage(ref_ptr<Message> message)
     ref_ptr<SetAutoPerspectiveMessage> const msg = message;
     bool const enable = msg->IsEnabled();
     m_enablePerspectiveInNavigation = enable;
-    // Pitch, then the same surface rebuild orientation runs, then place the camera.
-    // The placement is queued after this, so it wins over a follow event already in the queue.
+    // Pitch and place the camera on the viewport from the last real Resize. Do not rebuild that
+    // viewport from GetWidth()/GetHeight(): those are the expanded 3D plane.
     m_userEventStream.ApplyPerspective(enable);
     m_myPositionController->OnUpdateScreen(m_userEventStream.GetCurrentScreen());
     m_myPositionController->SetVisibleViewport(m_userEventStream.GetVisibleViewport());
@@ -1286,7 +1286,19 @@ void FrontendRenderer::InvalidateRect(m2::RectD const & gRect)
 
 void FrontendRenderer::OnResize(ScreenBase const & screen)
 {
+  // PixelRectIn3d is the real surface. PixelRect / GetWidth() grow with the 3D pitch.
   m2::RectD const viewportRect = screen.PixelRectIn3d();
+  auto const sx = static_cast<uint32_t>(std::max(0.0, viewportRect.SizeX()));
+  auto const sy = static_cast<uint32_t>(std::max(0.0, viewportRect.SizeY()));
+  uint32_t constexpr kMaxTextureSide = 16384;
+  bool const overGpu = sx > kMaxTextureSide || sy > kMaxTextureSide;
+  bool const overReal = m_realSurfaceWidth > 0 && sx > m_realSurfaceWidth + 32 && sy > m_realSurfaceHeight + 32;
+  if (sx < 2 || sy < 2 || overGpu || overReal)
+  {
+    LOG(LERROR, ("Rejected viewport", sx, sy, "last real", m_realSurfaceWidth, m_realSurfaceHeight));
+    return;
+  }
+
   double constexpr kEps = 1e-5;
   bool const viewportChanged = !m2::IsEqualSize(m_lastReadedModelView.PixelRectIn3d(), viewportRect, kEps, kEps);
 
@@ -1295,8 +1307,8 @@ void FrontendRenderer::OnResize(ScreenBase const & screen)
   if (viewportChanged)
     m_myPositionController->UpdatePosition();
 
-  auto const sx = static_cast<uint32_t>(viewportRect.SizeX());
-  auto const sy = static_cast<uint32_t>(viewportRect.SizeY());
+  m_realSurfaceWidth = sx;
+  m_realSurfaceHeight = sy;
   m_viewport.SetViewport(0, 0, sx, sy);
 
   CHECK(m_context != nullptr, ());

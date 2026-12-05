@@ -69,6 +69,9 @@ private:
   bool m_DoCheckRotationThreshold = false;
   // Do screen rotates during the two fingers scaling.
   bool m_IsRotatingDuringScale = false;
+  /// Last size accepted from a real surface. GetWidth()/GetHeight() while tilted are larger.
+  int m_surfaceWidth = 0;
+  int m_surfaceHeight = 0;
   // Used in DoScale and ScaleByPoint
   bool ScaleImpl(m2::PointD const & newPt1, m2::PointD const & newPt2, m2::PointD const & oldPt1,
                  m2::PointD const & oldPt2, bool skipMinScaleAndBordersCheck, bool doRotateScreen, ScreenBase & screen);

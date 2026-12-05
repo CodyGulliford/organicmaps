@@ -7,6 +7,7 @@
 #include "geometry/angles.hpp"
 #include "geometry/point2d.hpp"
 
+#include "base/logging.hpp"
 #include "base/math.hpp"
 
 #include <cmath>
@@ -74,6 +75,21 @@ void Navigator::CenterViewport(m2::PointD const & p)
 
 void Navigator::OnSize(int w, int h)
 {
+  // 16384 is the max texture side reported by the Adreno 840 on the phone this build targets.
+  // A 3D toggle that passes GetWidth()/GetHeight() asks for the expanded plane instead, and that
+  // side grows by ~2.4× each time until it passes this limit and the Vulkan resize aborts.
+  int constexpr kMaxTextureSide = 16384;
+  bool const overGpu = w > kMaxTextureSide || h > kMaxTextureSide;
+  bool const overReal = m_surfaceWidth > 0 && w > m_surfaceWidth + 32 && h > m_surfaceHeight + 32;
+  if (w < 2 || h < 2 || overGpu || overReal)
+  {
+    LOG(LERROR, ("Rejected surface size", w, h, "last real", m_surfaceWidth, m_surfaceHeight));
+    return;
+  }
+
+  m_surfaceWidth = w;
+  m_surfaceHeight = h;
+
   m2::RectD const & worldR = df::GetWorldRect();
 
   m_Screen.OnSize(0, 0, w, h);
@@ -325,14 +341,8 @@ void Navigator::SetRotationIn3dMode(double rotationAngle)
 
 void Navigator::Disable3dMode()
 {
-  if (!m_Screen.isPerspective())
-    return;
-  // m_Scale is mercator per pixel of the expanded 3D rect. After the rect shrinks back to the
-  // surface, the same scale would show a smaller map. Keep the world window.
-  double const scale3d = m_Screen.GetScale3d();
-  m_Screen.ResetPerspective();
-  if (scale3d > 1.0)
-    m_Screen.SetScale(m_Screen.GetScale() * scale3d);
+  if (m_Screen.isPerspective())
+    m_Screen.ResetPerspective();
 }
 
 m2::AnyRectD ToRotated(Navigator const & navigator, m2::RectD const & rect)
