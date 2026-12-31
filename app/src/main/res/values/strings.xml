@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Dual Sport</string>
     <string name="app_name_full">Dual Sport - Trail &amp; Navigation</string>
-    <string name="privacy_url">https://codygulliford.github.io/organicmaps/privacy/</string>
+    <string name="privacy_url">https://github.com/CodyGulliford/organicmaps/blob/cursor/lean-maps-87e2/PRIVACY.md</string>
     <string name="attribution">© OpenStreetMap contributors © OpenMapTiles</string>
     <string name="record">Record</string>
     <string name="stop">Stop</string>
