@@ -65,7 +65,7 @@ Delete a saved track in the app from Settings, then Saved tracks, then Delete. U
 ## Contact
 
 Developer: Cody Gulliford, Darwin, Australia.  
-Contact email: **[CONTACT EMAIL — replace before publishing the Play listing]**
+Contact email: codygulliford5@gmail.com
 
 ## Changes
 
