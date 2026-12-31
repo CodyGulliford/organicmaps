@@ -144,6 +144,10 @@ class RideMap(
         current.moveCamera(CameraUpdateFactory.zoomBy(delta))
     }
 
+    fun setMapPadding(left: Int, top: Int, right: Int, bottom: Int) {
+        map?.setPadding(left, top, right, bottom)
+    }
+
     fun recenter() {
         follow = true
         applyCamera(interpolator.sample(System.currentTimeMillis()), force = true)

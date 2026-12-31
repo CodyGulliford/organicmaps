@@ -64,14 +64,25 @@ class CarMapScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback
             .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_settings)).build())
             .setOnClickListener { presentation?.cycleSettings() }
             .build()
+        fun icon(drawable: Int, click: () -> Unit) = Action.Builder()
+            .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, drawable)).build())
+            .setOnClickListener(click)
+            .build()
         val strip = ActionStrip.Builder()
-            .addAction(Action.Builder().setTitle("Record").setOnClickListener { toggleRecord() }.build())
-            .addAction(Action.Builder().setTitle("Centre").setOnClickListener { presentation?.rideMap?.recenter() }.build())
+            .addAction(icon(R.drawable.ic_record) { toggleRecord() })
+            .addAction(icon(R.drawable.ic_my_location) { presentation?.rideMap?.recenter() })
+            .addAction(icon(R.drawable.ic_explore) { presentation?.cycleViewFromHost() })
             .addAction(settings)
             .build()
         return NavigationTemplate.Builder()
             .setActionStrip(strip)
-            .setMapActionStrip(ActionStrip.Builder().addAction(Action.PAN).build())
+            .setMapActionStrip(
+                ActionStrip.Builder()
+                    .addAction(Action.PAN)
+                    .addAction(icon(R.drawable.ic_add) { presentation?.rideMap?.zoomBy(1.0) })
+                    .addAction(icon(R.drawable.ic_remove) { presentation?.rideMap?.zoomBy(-1.0) })
+                    .build(),
+            )
             .build()
     }
 
@@ -153,8 +164,11 @@ private class CarPresentation(
     private lateinit var guide: TextView
     private lateinit var setup: TextView
     private lateinit var attribution: TextView
-    private lateinit var buttons: LinearLayout
-    private lateinit var viewButton: android.widget.Button
+    private lateinit var divider: View
+    private val leftButtons = mutableListOf<ImageButton>()
+    private val rightButtons = mutableListOf<ImageButton>()
+    private lateinit var recordButton: ImageButton
+    private lateinit var viewButton: ImageButton
     private var area = Rect()
     private var lastFix: Fix? = null
     private var settingsStep = 0
@@ -195,33 +209,26 @@ private class CarPresentation(
             textSize = 11f
             gravity = Gravity.CENTER_VERTICAL
         }
-        buttons = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.parseColor("#F2101418"))
-        }
-        add("Record") { toggle() }
-        add("+") { rideMap.zoomBy(1.0) }
-        add("−") { rideMap.zoomBy(-1.0) }
-        viewButton = add(rideMap.modeLabel()) { cycleView() }
-        add("Centre") { rideMap.recenter() }
-        add("Speedo") { toggleSpeedo() }
-        add("Track") { startFirstTrack() }
-        buttons.addView(
-            ImageButton(context).apply {
-                setImageResource(R.drawable.ic_settings)
-                setBackgroundColor(Color.TRANSPARENT)
-                contentDescription = "Settings"
-                setOnClickListener { cycleSettings() }
-            },
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f),
-        )
+        divider = View(context).apply { setBackgroundColor(Color.parseColor("#FFE53935")) }
+        recordButton = icon(R.drawable.ic_record, "Record track") { toggle() }
+        leftButtons += recordButton
+        leftButtons += icon(R.drawable.ic_add, "Zoom in") { rideMap.zoomBy(1.0) }
+        leftButtons += icon(R.drawable.ic_remove, "Zoom out") { rideMap.zoomBy(-1.0) }
+        viewButton = icon(viewIcon(), "Change view") { cycleView() }
+        leftButtons += viewButton
+        leftButtons += icon(R.drawable.ic_my_location, "Recentre and follow") { rideMap.recenter() }
+        rightButtons += icon(R.drawable.ic_flag, "Go to track") { startFirstTrack() }
+        rightButtons += icon(R.drawable.ic_speed, "Speedometer only") { toggleSpeedo() }
+        rightButtons += icon(R.drawable.ic_settings, "Settings") { cycleSettings() }
         root.addView(mapView)
         root.addView(speed)
         root.addView(gauge)
+        root.addView(divider)
         root.addView(guide)
         root.addView(setup)
         root.addView(attribution)
-        root.addView(buttons)
+        leftButtons.forEach { root.addView(it) }
+        rightButtons.forEach { root.addView(it) }
         setContentView(root)
         rideMap.start(null)
         rideMap.onStart()
@@ -249,25 +256,30 @@ private class CarPresentation(
         val prefs = context.getSharedPreferences("lean", Context.MODE_PRIVATE)
         val speedoOnly = RideBus.speedoOnly
         val analog = speedoOnly || prefs.getBoolean("analog_overlay", false)
-        val bands = if (speedoOnly) {
-            LayoutMath.speedoOnly(root.height, area.top, root.height - area.bottom, 64)
-        } else {
-            LayoutMath.bands(
-                root.width, root.height, area.left, area.top, root.width - area.right, root.height - area.bottom,
-                prefs.getBoolean("large_speed", true), 64, 22, 72,
-            )
-        }
+        val layout = LayoutMath.split(
+            root.width, root.height, area.left, area.top, root.width - area.right, root.height - area.bottom,
+            prefs.getBoolean("speed_on_left", true), prefs.getBoolean("large_speed", true), speedoOnly,
+            56, 8, leftButtons.size, rightButtons.size, 22,
+        )
         speed.visibility = if (analog) View.GONE else View.VISIBLE
         gauge.visibility = if (analog) View.VISIBLE else View.GONE
         mapView.visibility = if (speedoOnly) View.GONE else View.VISIBLE
         attribution.visibility = if (speedoOnly) View.GONE else View.VISIBLE
-        place(speed, area.left, bands.speedTop, area.width(), bands.speedHeight)
-        place(gauge, area.left, bands.speedTop, area.width(), bands.speedHeight)
-        place(mapView, area.left, bands.mapTop, area.width(), (bands.mapBottom - bands.mapTop).coerceAtLeast(1))
-        place(guide, area.left, bands.mapTop, area.width(), 28)
-        place(setup, area.left, bands.mapTop + 32, area.width(), 72)
-        place(attribution, area.left, bands.attributionTop, area.width(), (bands.attributionBottom - bands.attributionTop).coerceAtLeast(1))
-        place(buttons, area.left, bands.buttonsTop, area.width(), bands.buttonsBottom - bands.buttonsTop)
+        divider.visibility = if (speedoOnly) View.GONE else View.VISIBLE
+        placeBox(speed, layout.speed)
+        placeBox(gauge, layout.speed)
+        placeBox(mapView, if (speedoOnly) layout.speed else layout.map)
+        place(guide, layout.map.left, layout.map.top, layout.map.width.coerceAtLeast(1), 28)
+        place(setup, layout.map.left, layout.map.top + 32, layout.map.width.coerceAtLeast(1), 72)
+        placeBox(attribution, layout.attribution)
+        place(divider, layout.dividerX, layout.speed.top, 3, layout.speed.height)
+        leftButtons.forEachIndexed { index, button -> placeBox(button, layout.leftButtons[index]) }
+        rightButtons.forEachIndexed { index, button -> placeBox(button, layout.rightButtons[index]) }
+        rideMap.setMapPadding(0, 0, 0, 0)
+    }
+
+    private fun placeBox(view: View, box: app.organicmaps.custom.ride.Box) {
+        place(view, box.left, box.top, box.width, box.height)
     }
 
     fun onFix(fix: Fix) {
@@ -294,10 +306,30 @@ private class CarPresentation(
         guide.visibility = View.VISIBLE
     }
 
+    fun cycleViewFromHost() {
+        cycleView()
+    }
+
     private fun cycleView() {
         rideMap.cycleView()
-        viewButton.text = rideMap.modeLabel()
+        viewButton.setImageResource(viewIcon())
         context.getSharedPreferences("lean", Context.MODE_PRIVATE).edit().putString("view_mode", rideMap.mode.name).apply()
+    }
+
+    private fun viewIcon(): Int = when (rideMap.mode) {
+        ViewMode.NORTH -> R.drawable.ic_explore
+        ViewMode.HEADING -> R.drawable.ic_navigation
+        ViewMode.FOLLOW_3D -> R.drawable.ic_3d_rotation
+    }
+
+    private fun icon(drawable: Int, description: String, click: () -> Unit): ImageButton {
+        return ImageButton(context).apply {
+            setImageResource(drawable)
+            setBackgroundResource(R.drawable.bg_round_button)
+            contentDescription = description
+            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            setOnClickListener { click() }
+        }
     }
 
     private fun toggleSpeedo() {
@@ -340,17 +372,6 @@ private class CarPresentation(
     private fun toggle() {
         val action = if (RideBus.recording) RideService.ACTION_STOP_RECORD else RideService.ACTION_START_RECORD
         context.startService(Intent(context, RideService::class.java).setAction(action))
-    }
-
-    private fun add(label: String, click: () -> Unit): android.widget.Button {
-        val button = android.widget.Button(context).apply {
-            text = label
-            isAllCaps = false
-            textSize = 11f
-            setOnClickListener { click() }
-        }
-        buttons.addView(button, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f))
-        return button
     }
 
     private fun place(view: View, left: Int, top: Int, width: Int, height: Int) {

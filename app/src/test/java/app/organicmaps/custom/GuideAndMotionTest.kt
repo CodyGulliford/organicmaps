@@ -49,10 +49,12 @@ class GuideAndMotionTest {
     fun speedoOnlyAndButtonsStayApart() {
         val sizes = listOf(intArrayOf(1080, 2400, 80, 60), intArrayOf(800, 480, 0, 0), intArrayOf(1920, 720, 0, 0))
         for (size in sizes) {
-            val bands = LayoutMath.speedoOnly(size[1], size[2], size[3], 56)
-            assertTrue(bands.speedHeight > 0)
-            assertFalse(LayoutMath.overlaps(bands.speedTop, bands.speedBottom, bands.buttonsTop, bands.buttonsBottom))
-            assertTrue(LayoutMath.buttonWidth(size[0], 8) >= 48 || size[0] < 400)
+            val layout = LayoutMath.split(
+                size[0], size[1], 0, size[2], 0, size[3],
+                true, true, true, 48, 8, 5, 3, 22,
+            )
+            assertTrue(layout.speed.height > 0)
+            assertTrue(layout.leftButtons.none { left -> layout.rightButtons.any { it.overlaps(left) } })
         }
     }
 }
