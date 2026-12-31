@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dual Sport</string>
+    <string name="app_name_full">Dual Sport - Trail &amp; Navigation</string>
+    <string name="privacy_url">https://codygulliford.github.io/organicmaps/privacy/</string>
+    <string name="attribution">© OpenStreetMap contributors © OpenMapTiles</string>
+    <string name="record">Record</string>
+    <string name="stop">Stop</string>
+    <string name="zoom_in">+</string>
+    <string name="zoom_out">−</string>
+    <string name="view">View</string>
+    <string name="recenter">Centre</string>
+    <string name="settings">Settings</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="recording_channel">Track recording</string>
+    <string name="recording_notification">Recording a track. Location stays on this phone.</string>
+</resources>

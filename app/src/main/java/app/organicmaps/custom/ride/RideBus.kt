@@ -1,0 +1,31 @@
+package app.organicmaps.custom.ride
+
+import app.organicmaps.custom.track.TrackPoint
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** In-process link between the location service, the phone map and Android Auto. */
+object RideBus {
+    fun interface Listener {
+        fun onFix(fix: Fix)
+    }
+
+    private val listeners = CopyOnWriteArrayList<Listener>()
+    @Volatile var latest: Fix? = null
+        private set
+    @Volatile var recording: Boolean = false
+    @Volatile var liveTrack: List<TrackPoint> = emptyList()
+
+    fun add(listener: Listener) {
+        listeners.add(listener)
+        latest?.let(listener::onFix)
+    }
+
+    fun remove(listener: Listener) {
+        listeners.remove(listener)
+    }
+
+    fun publish(fix: Fix) {
+        latest = fix
+        listeners.forEach { it.onFix(fix) }
+    }
+}
