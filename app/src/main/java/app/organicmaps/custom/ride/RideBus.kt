@@ -14,6 +14,10 @@ object RideBus {
         private set
     @Volatile var recording: Boolean = false
     @Volatile var liveTrack: List<TrackPoint> = emptyList()
+    @Volatile var guideTrack: List<TrackPoint> = emptyList()
+    @Volatile var guideToStart: Boolean = false
+    @Volatile var guideFollowing: Boolean = false
+    @Volatile var speedoOnly: Boolean = false
 
     fun add(listener: Listener) {
         listeners.add(listener)

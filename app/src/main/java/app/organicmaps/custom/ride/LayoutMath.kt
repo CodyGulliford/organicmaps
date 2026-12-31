@@ -68,4 +68,31 @@ object LayoutMath {
 
     fun overlaps(aTop: Int, aBottom: Int, bTop: Int, bBottom: Int): Boolean =
         aTop < bBottom && bTop < aBottom
+
+    /** Full-screen speedometer above the button row. The map band collapses. */
+    fun speedoOnly(
+        height: Int,
+        insetTop: Int,
+        insetBottom: Int,
+        buttonHeight: Int,
+    ): RideBands {
+        val safeTop = insetTop.coerceAtLeast(0)
+        val safeBottom = (height - insetBottom).coerceAtLeast(safeTop + 2)
+        val buttons = buttonHeight.coerceIn(1, (safeBottom - safeTop - 1).coerceAtLeast(1))
+        val buttonsBottom = safeBottom
+        val buttonsTop = buttonsBottom - buttons
+        return RideBands(
+            speedTop = safeTop,
+            speedBottom = buttonsTop,
+            mapTop = buttonsTop,
+            mapBottom = buttonsTop,
+            attributionTop = buttonsTop,
+            attributionBottom = buttonsTop,
+            buttonsTop = buttonsTop,
+            buttonsBottom = buttonsBottom,
+        )
+    }
+
+    fun buttonWidth(safeWidth: Int, buttonCount: Int): Int =
+        (safeWidth / buttonCount.coerceAtLeast(1)).coerceAtLeast(1)
 }

@@ -27,7 +27,7 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import java.io.File
 
-enum class ViewMode { FLAT, FOLLOW_3D }
+enum class ViewMode { NORTH, HEADING, FOLLOW_3D }
 
 enum class ZoomPreset(val zoom: Double) { CLOSE(17.0), MEDIUM(15.5), FAR(13.5) }
 
@@ -39,6 +39,8 @@ class RideMap(
     private val interpolator = MotionInterpolator()
     var mode: ViewMode = ViewMode.FOLLOW_3D
         private set
+    private var guideLine: List<Pair<Double, Double>> = emptyList()
+    private var highlight: List<app.organicmaps.custom.track.TrackPoint> = emptyList()
     var preset: ZoomPreset = ZoomPreset.MEDIUM
         private set
     var follow: Boolean = true
@@ -78,16 +80,52 @@ class RideMap(
     fun tick(nowMs: Long) {
         val sample = interpolator.sample(nowMs) ?: return
         drawArrow(sample)
-        if (follow && nowMs - lastCameraMs >= 50) {
+        if (follow && nowMs - lastCameraMs >= 16) {
             applyCamera(sample, force = false)
             lastCameraMs = nowMs
         }
     }
 
-    fun cycleView() {
-        mode = if (mode == ViewMode.FLAT) ViewMode.FOLLOW_3D else ViewMode.FLAT
+    fun setMode(next: ViewMode) {
+        mode = next
         follow = true
         applyCamera(interpolator.sample(System.currentTimeMillis()), force = true)
+    }
+
+    fun cycleView() {
+        mode = when (mode) {
+            ViewMode.NORTH -> ViewMode.HEADING
+            ViewMode.HEADING -> ViewMode.FOLLOW_3D
+            ViewMode.FOLLOW_3D -> ViewMode.NORTH
+        }
+        follow = true
+        applyCamera(interpolator.sample(System.currentTimeMillis()), force = true)
+    }
+
+    fun modeLabel(): String = when (mode) {
+        ViewMode.NORTH -> "North"
+        ViewMode.HEADING -> "Head"
+        ViewMode.FOLLOW_3D -> "3D"
+    }
+
+    fun drawGuide(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double, path: List<app.organicmaps.custom.track.TrackPoint>) {
+        guideLine = listOf(fromLat to fromLon, toLat to toLon)
+        highlight = path
+        val style = map?.style ?: return
+        val guide = style.getSourceAs<GeoJsonSource>("guide") ?: return
+        guide.setGeoJson(line(listOf(
+            app.organicmaps.custom.track.TrackPoint(fromLat, fromLon),
+            app.organicmaps.custom.track.TrackPoint(toLat, toLon),
+        )))
+        style.getSourceAs<GeoJsonSource>("highlight")?.setGeoJson(line(path))
+    }
+
+    fun clearGuide() {
+        guideLine = emptyList()
+        highlight = emptyList()
+        val style = map?.style ?: return
+        style.getSourceAs<GeoJsonSource>("guide")?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
+        style.getSourceAs<GeoJsonSource>("highlight")?.setGeoJson(FeatureCollection.fromFeatures(emptyArray()))
     }
 
     fun cycleZoom() {
@@ -141,15 +179,23 @@ class RideMap(
         if (style.getSource("arrow") == null) {
             style.addSource(GeoJsonSource("arrow"))
             style.addSource(GeoJsonSource("live"))
+            style.addSource(GeoJsonSource("guide"))
+            style.addSource(GeoJsonSource("highlight"))
             style.addLayer(
                 LineLayer("live", "live").withProperties(lineColor(Color.parseColor("#FFCC00")), lineWidth(5f)),
             )
             style.addLayer(
+                LineLayer("highlight", "highlight").withProperties(lineColor(Color.parseColor("#E53935")), lineWidth(7f)),
+            )
+            style.addLayer(
+                LineLayer("guide", "guide").withProperties(lineColor(Color.parseColor("#1E88E5")), lineWidth(4f)),
+            )
+            style.addLayer(
                 CircleLayer("arrow", "arrow").withProperties(
-                    circleRadius(8f),
+                    circleRadius(9f),
                     circleColor(Color.parseColor("#1565C0")),
                     circleStrokeColor(Color.WHITE),
-                    circleStrokeWidth(2f),
+                    circleStrokeWidth(3f),
                 ),
             )
         }
@@ -165,7 +211,7 @@ class RideMap(
         val ready = map ?: return
         val target = fix ?: return
         val tilt = if (mode == ViewMode.FOLLOW_3D) 50.0 else 0.0
-        val bearing = if (mode == ViewMode.FOLLOW_3D) target.bearingDeg.toDouble() else 0.0
+        val bearing = if (mode == ViewMode.NORTH) 0.0 else target.bearingDeg.toDouble()
         val position = CameraPosition.Builder()
             .target(LatLng(target.lat, target.lon))
             .zoom(preset.zoom)

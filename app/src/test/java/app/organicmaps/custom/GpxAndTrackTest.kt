@@ -44,7 +44,7 @@ class GpxAndTrackTest {
         val motion = MotionInterpolator()
         motion.onFix(start)
         motion.onFix(far)
-        val mid = motion.sample(1_750)!!
+        val mid = motion.sample(3_250)!!
         assertTrue(mid.lat < start.lat && mid.lat > far.lat)
     }
 }

@@ -30,7 +30,7 @@ The map is drawn with MapLibre Native. That library does not include telemetry. 
 
 ## Network use
 
-The app uses the network only when you choose to download an offline map region, or when you open this privacy policy.
+The app uses the network only when you choose to download an offline map region, when you open this privacy policy, or when you tap Open in Google Maps.
 
 Map downloads come from the GitHub release for this app:
 
@@ -40,6 +40,8 @@ Map downloads come from the GitHub release for this app:
 Those servers can see your IP address and which file was requested. The developer does not receive your location as part of that download. After the file is saved, the map works with no signal.
 
 Opening this policy loads the public policy page on `github.com`. GitHub can see your IP address and that the page was requested.
+
+If you tap Open in Google Maps, the app hands the saved track’s start coordinates to Google Maps so Google Maps can show road directions. That hand-off happens only when you tap the button. Dual Sport does not send your live location to Google Maps. Google Maps then follows Google’s own terms. Track guidance inside Dual Sport stays on the phone and does not use a routing server.
 
 ## Android Auto
 

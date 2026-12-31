@@ -14,8 +14,8 @@ android {
         applicationId = "app.organicmaps.custom"
         minSdk = 24
         targetSdk = 36
-        versionCode = 26123102
-        versionName = "2026.12.31-2"
+        versionCode = 26123103
+        versionName = "2026.12.31-3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += "arm64-v8a"
