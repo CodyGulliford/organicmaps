@@ -78,6 +78,43 @@ object LayoutMath {
         return SplitLayout(speed, map, attribution, if (speedOnLeft) speed.right else speed.left, leftButtons, rightButtons, arrowSafe)
     }
 
+    /**
+     * Car surface layout. Map and speedometer always use the full surface.
+     * Stable-area insets only pad the arrow and the speed readout.
+     */
+    fun carSurface(
+        width: Int,
+        height: Int,
+        speedOnLeft: Boolean,
+        largeSpeedometer: Boolean,
+        speedoOnly: Boolean,
+        attributionHeight: Int,
+    ): SplitLayout = split(
+        width = width,
+        height = height,
+        insetLeft = 0,
+        insetTop = 0,
+        insetRight = 0,
+        insetBottom = 0,
+        speedOnLeft = speedOnLeft,
+        largeSpeedometer = largeSpeedometer,
+        speedoOnly = speedoOnly,
+        buttonSize = 1,
+        buttonGap = 0,
+        leftCount = 0,
+        rightCount = 0,
+        attributionHeight = attributionHeight,
+    )
+
+    fun stablePadding(panel: Box, stableLeft: Int, stableTop: Int, stableRight: Int, stableBottom: Int): Box {
+        return Box(
+            left = (stableLeft - panel.left).coerceAtLeast(0),
+            top = (stableTop - panel.top).coerceAtLeast(0),
+            right = (panel.right - stableRight).coerceAtLeast(0),
+            bottom = (panel.bottom - stableBottom).coerceAtLeast(0),
+        )
+    }
+
     fun overlaps(a: Box, b: Box): Boolean = a.overlaps(b)
 
     private fun fitButton(requested: Int, gap: Int, hostHeight: Int, count: Int): Int {

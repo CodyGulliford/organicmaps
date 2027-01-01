@@ -12,8 +12,6 @@ import android.view.Gravity
 import android.view.Surface
 import android.view.View
 import android.widget.FrameLayout
-import android.widget.ImageButton
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.car.app.AppManager
 import androidx.car.app.CarContext
@@ -23,6 +21,9 @@ import androidx.car.app.SurfaceContainer
 import androidx.car.app.model.Action
 import androidx.car.app.model.ActionStrip
 import androidx.car.app.model.CarIcon
+import androidx.car.app.model.ItemList
+import androidx.car.app.model.ListTemplate
+import androidx.car.app.model.Row
 import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.core.graphics.drawable.IconCompat
@@ -45,7 +46,8 @@ class CarMapScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback
     private var surface: Surface? = null
     private var width = 0
     private var height = 0
-    private var visible = Rect()
+    private var dpi = 0
+    private var stable = Rect()
     private var display: VirtualDisplay? = null
     private var presentation: CarPresentation? = null
 
@@ -60,19 +62,16 @@ class CarMapScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback
     }
 
     override fun onGetTemplate(): Template {
-        val settings = Action.Builder()
-            .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, R.drawable.ic_settings)).build())
-            .setOnClickListener { presentation?.cycleSettings() }
-            .build()
         fun icon(drawable: Int, click: () -> Unit) = Action.Builder()
             .setIcon(CarIcon.Builder(IconCompat.createWithResource(carContext, drawable)).build())
             .setOnClickListener(click)
             .build()
+        // Keep the host button order Cody already approved.
         val strip = ActionStrip.Builder()
             .addAction(icon(R.drawable.ic_record) { toggleRecord() })
             .addAction(icon(R.drawable.ic_my_location) { presentation?.rideMap?.recenter() })
             .addAction(icon(R.drawable.ic_explore) { presentation?.cycleViewFromHost() })
-            .addAction(settings)
+            .addAction(icon(R.drawable.ic_settings) { screenManager.push(CarSettingsScreen(carContext) { presentation?.relayout() }) })
             .build()
         return NavigationTemplate.Builder()
             .setActionStrip(strip)
@@ -87,22 +86,24 @@ class CarMapScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback
     }
 
     override fun onSurfaceAvailable(surfaceContainer: SurfaceContainer) {
+        val nextDpi = surfaceContainer.dpi
+        val sizeChanged = width != surfaceContainer.width || height != surfaceContainer.height || dpi != nextDpi
         surface = surfaceContainer.surface
         width = surfaceContainer.width
         height = surfaceContainer.height
-        show()
+        dpi = nextDpi
+        if (presentation == null || sizeChanged) show()
     }
 
     override fun onVisibleAreaChanged(visibleArea: Rect) {
-        visible = Rect(visibleArea)
-        presentation?.layout(visible)
+        // Host strips auto-hide by changing the visible area. Do not resize or recentre the map.
     }
 
     override fun onStableAreaChanged(stableArea: Rect) {
-        if (visible.isEmpty) {
-            visible = Rect(stableArea)
-            presentation?.layout(visible)
-        }
+        val next = Rect(stableArea)
+        if (next == stable) return
+        stable = next
+        presentation?.applyStableArea(stable)
     }
 
     override fun onSurfaceDestroyed(surfaceContainer: SurfaceContainer) {
@@ -117,18 +118,20 @@ class CarMapScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback
         val hostSurface = surface ?: return
         if (width <= 0 || height <= 0) return
         releaseDisplayOnly()
+        val density = if (dpi > 0) dpi else carContext.resources.displayMetrics.densityDpi
         val manager = carContext.getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
         display = manager.createVirtualDisplay(
             "lean-car",
             width,
             height,
-            carContext.resources.displayMetrics.densityDpi,
+            density,
             hostSurface,
             DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY,
         )
         val created = CarPresentation(carContext, display!!.display)
         created.show()
-        created.layout(if (visible.isEmpty) Rect(0, 0, width, height) else visible)
+        created.layoutFullSurface()
+        if (!stable.isEmpty) created.applyStableArea(stable)
         presentation = created
     }
 
@@ -151,6 +154,93 @@ class CarMapScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback
     }
 }
 
+class CarSettingsScreen(
+    carContext: CarContext,
+    private val onChanged: () -> Unit,
+) : Screen(carContext) {
+    override fun onGetTemplate(): Template {
+        val prefs = carContext.getSharedPreferences("lean", Context.MODE_PRIVATE)
+        val list = ItemList.Builder()
+            .addItem(row(if (RideBus.speedoOnly) "Show map" else "Speedometer only") {
+                RideBus.speedoOnly = !RideBus.speedoOnly
+                prefs.edit().putBoolean("speedo_only", RideBus.speedoOnly).apply()
+                onChanged()
+                screenManager.pop()
+            })
+            .addItem(row("Go to newest track") {
+                startNewestTrack()
+                screenManager.pop()
+            })
+            .addItem(row("Saved tracks") {
+                screenManager.push(CarTracksScreen(carContext))
+            })
+            .addItem(row(if (prefs.getBoolean("analog_overlay", false)) "Digital speedometer" else "Analog speedometer") {
+                prefs.edit().putBoolean("analog_overlay", !prefs.getBoolean("analog_overlay", false)).apply()
+                onChanged()
+                screenManager.pop()
+            })
+            .addItem(row(if (prefs.getBoolean("large_speed", true)) "Narrower speedometer" else "Wider speedometer") {
+                prefs.edit().putBoolean("large_speed", !prefs.getBoolean("large_speed", true)).apply()
+                onChanged()
+                screenManager.pop()
+            })
+            .addItem(row(if (prefs.getBoolean("speed_on_left", true)) "Speedometer on the right" else "Speedometer on the left") {
+                prefs.edit().putBoolean("speed_on_left", !prefs.getBoolean("speed_on_left", true)).apply()
+                onChanged()
+                screenManager.pop()
+            })
+            .build()
+        return ListTemplate.Builder()
+            .setTitle("Settings")
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list)
+            .build()
+    }
+
+    private fun startNewestTrack() {
+        val files = TrackStore(carContext).list()
+        if (files.isEmpty()) return
+        val track = TrackStore(carContext).read(files.first())
+        RideBus.guideTrack = track.points
+        RideBus.guideToStart = false
+        RideBus.guideFollowing = false
+    }
+
+    private fun row(title: String, click: () -> Unit): Row =
+        Row.Builder().setTitle(title).setOnClickListener(click).build()
+}
+
+class CarTracksScreen(carContext: CarContext) : Screen(carContext) {
+    override fun onGetTemplate(): Template {
+        val store = TrackStore(carContext)
+        val list = ItemList.Builder()
+        val files = store.list()
+        if (files.isEmpty()) {
+            list.addItem(Row.Builder().setTitle("No saved tracks").build())
+        } else {
+            files.forEach { file ->
+                val track = store.read(file)
+                list.addItem(
+                    Row.Builder()
+                        .setTitle(track.name)
+                        .setOnClickListener {
+                            RideBus.guideTrack = track.points
+                            RideBus.guideToStart = false
+                            RideBus.guideFollowing = false
+                            screenManager.popToRoot()
+                        }
+                        .build(),
+                )
+            }
+        }
+        return ListTemplate.Builder()
+            .setTitle("Saved tracks")
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list.build())
+            .build()
+    }
+}
+
 private class CarPresentation(
     context: Context,
     display: android.view.Display,
@@ -165,13 +255,8 @@ private class CarPresentation(
     private lateinit var setup: TextView
     private lateinit var attribution: TextView
     private lateinit var divider: View
-    private val leftButtons = mutableListOf<ImageButton>()
-    private val rightButtons = mutableListOf<ImageButton>()
-    private lateinit var recordButton: ImageButton
-    private lateinit var viewButton: ImageButton
-    private var area = Rect()
     private var lastFix: Fix? = null
-    private var settingsStep = 0
+    private var stable = Rect()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -210,16 +295,6 @@ private class CarPresentation(
             gravity = Gravity.CENTER_VERTICAL
         }
         divider = View(context).apply { setBackgroundColor(Color.parseColor("#FFE53935")) }
-        recordButton = icon(R.drawable.ic_record, "Record track") { toggle() }
-        leftButtons += recordButton
-        leftButtons += icon(R.drawable.ic_add, "Zoom in") { rideMap.zoomBy(1.0) }
-        leftButtons += icon(R.drawable.ic_remove, "Zoom out") { rideMap.zoomBy(-1.0) }
-        viewButton = icon(viewIcon(), "Change view") { cycleView() }
-        leftButtons += viewButton
-        leftButtons += icon(R.drawable.ic_my_location, "Recentre and follow") { rideMap.recenter() }
-        rightButtons += icon(R.drawable.ic_flag, "Go to track") { startFirstTrack() }
-        rightButtons += icon(R.drawable.ic_speed, "Speedometer only") { toggleSpeedo() }
-        rightButtons += icon(R.drawable.ic_settings, "Settings") { cycleSettings() }
         root.addView(mapView)
         root.addView(speed)
         root.addView(gauge)
@@ -227,8 +302,6 @@ private class CarPresentation(
         root.addView(guide)
         root.addView(setup)
         root.addView(attribution)
-        leftButtons.forEach { root.addView(it) }
-        rightButtons.forEach { root.addView(it) }
         setContentView(root)
         rideMap.start(null)
         rideMap.onStart()
@@ -247,19 +320,21 @@ private class CarPresentation(
         })
     }
 
-    fun layout(visible: Rect) {
-        area = Rect(visible)
+    fun layoutFullSurface() {
         if (!::root.isInitialized || root.width == 0) {
-            root.post { layout(visible) }
+            root.post { layoutFullSurface() }
             return
         }
         val prefs = context.getSharedPreferences("lean", Context.MODE_PRIVATE)
         val speedoOnly = RideBus.speedoOnly
         val analog = speedoOnly || prefs.getBoolean("analog_overlay", false)
-        val layout = LayoutMath.split(
-            root.width, root.height, area.left, area.top, root.width - area.right, root.height - area.bottom,
-            prefs.getBoolean("speed_on_left", true), prefs.getBoolean("large_speed", true), speedoOnly,
-            56, 8, leftButtons.size, rightButtons.size, 22,
+        val layout = LayoutMath.carSurface(
+            root.width,
+            root.height,
+            prefs.getBoolean("speed_on_left", true),
+            prefs.getBoolean("large_speed", true),
+            speedoOnly,
+            22,
         )
         speed.visibility = if (analog) View.GONE else View.VISIBLE
         gauge.visibility = if (analog) View.VISIBLE else View.GONE
@@ -273,9 +348,30 @@ private class CarPresentation(
         place(setup, layout.map.left, layout.map.top + 32, layout.map.width.coerceAtLeast(1), 72)
         placeBox(attribution, layout.attribution)
         place(divider, layout.dividerX, layout.speed.top, 3, layout.speed.height)
-        leftButtons.forEachIndexed { index, button -> placeBox(button, layout.leftButtons[index]) }
-        rightButtons.forEachIndexed { index, button -> placeBox(button, layout.rightButtons[index]) }
-        rideMap.setMapPadding(0, 0, 0, 0)
+        if (!stable.isEmpty) applyStableArea(stable)
+    }
+
+    fun relayout() {
+        layoutFullSurface()
+    }
+
+    fun applyStableArea(area: Rect) {
+        stable = Rect(area)
+        if (!::root.isInitialized || root.width == 0 || stable.isEmpty) return
+        val prefs = context.getSharedPreferences("lean", Context.MODE_PRIVATE)
+        val layout = LayoutMath.carSurface(
+            root.width,
+            root.height,
+            prefs.getBoolean("speed_on_left", true),
+            prefs.getBoolean("large_speed", true),
+            RideBus.speedoOnly,
+            22,
+        )
+        val mapPad = LayoutMath.stablePadding(layout.map, stable.left, stable.top, stable.right, stable.bottom)
+        rideMap.setMapPadding(mapPad.left, mapPad.top, mapPad.right, mapPad.bottom)
+        val speedPad = LayoutMath.stablePadding(layout.speed, stable.left, stable.top, stable.right, stable.bottom)
+        speed.setPadding(speedPad.left, speedPad.top, speedPad.right, speedPad.bottom)
+        gauge.setPadding(speedPad.left, speedPad.top, speedPad.right, speedPad.bottom)
     }
 
     private fun placeBox(view: View, box: app.organicmaps.custom.ride.Box) {
@@ -289,67 +385,9 @@ private class CarPresentation(
         if (::gauge.isInitialized) gauge.setSpeedMps(fix.speedMps)
     }
 
-    fun cycleSettings() {
-        val prefs = context.getSharedPreferences("lean", Context.MODE_PRIVATE)
-        settingsStep = (settingsStep + 1) % 3
-        when (settingsStep) {
-            1 -> prefs.edit().putBoolean("analog_overlay", !prefs.getBoolean("analog_overlay", false)).apply()
-            2 -> prefs.edit().putBoolean("large_speed", !prefs.getBoolean("large_speed", true)).apply()
-            else -> toggleSpeedo()
-        }
-        layout(area)
-        guide.text = when (settingsStep) {
-            1 -> "Speedometer style changed"
-            2 -> "Speedometer size changed"
-            else -> "Map or speedo-only changed"
-        }
-        guide.visibility = View.VISIBLE
-    }
-
     fun cycleViewFromHost() {
-        cycleView()
-    }
-
-    private fun cycleView() {
         rideMap.cycleView()
-        viewButton.setImageResource(viewIcon())
         context.getSharedPreferences("lean", Context.MODE_PRIVATE).edit().putString("view_mode", rideMap.mode.name).apply()
-    }
-
-    private fun viewIcon(): Int = when (rideMap.mode) {
-        ViewMode.NORTH -> R.drawable.ic_explore
-        ViewMode.HEADING -> R.drawable.ic_navigation
-        ViewMode.FOLLOW_3D -> R.drawable.ic_3d_rotation
-    }
-
-    private fun icon(drawable: Int, description: String, click: () -> Unit): ImageButton {
-        return ImageButton(context).apply {
-            setImageResource(drawable)
-            setBackgroundResource(R.drawable.bg_round_button)
-            contentDescription = description
-            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
-            setOnClickListener { click() }
-        }
-    }
-
-    private fun toggleSpeedo() {
-        RideBus.speedoOnly = !RideBus.speedoOnly
-        context.getSharedPreferences("lean", Context.MODE_PRIVATE).edit().putBoolean("speedo_only", RideBus.speedoOnly).apply()
-        layout(area)
-    }
-
-    private fun startFirstTrack() {
-        val files = TrackStore(context).list()
-        if (files.isEmpty()) {
-            guide.text = "No saved tracks"
-            guide.visibility = View.VISIBLE
-            return
-        }
-        val track = TrackStore(context).read(files.first())
-        RideBus.guideTrack = track.points
-        RideBus.guideToStart = false
-        RideBus.guideFollowing = false
-        guide.visibility = View.VISIBLE
     }
 
     private fun updateGuide() {
@@ -367,11 +405,6 @@ private class CarPresentation(
         }
         guide.visibility = View.VISIBLE
         rideMap.drawGuide(fix.lat, fix.lon, state.targetLat, state.targetLon, if (RideBus.guideFollowing) points else emptyList())
-    }
-
-    private fun toggle() {
-        val action = if (RideBus.recording) RideService.ACTION_STOP_RECORD else RideService.ACTION_START_RECORD
-        context.startService(Intent(context, RideService::class.java).setAction(action))
     }
 
     private fun place(view: View, left: Int, top: Int, width: Int, height: Int) {

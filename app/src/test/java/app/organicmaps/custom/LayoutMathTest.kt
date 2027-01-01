@@ -63,6 +63,23 @@ class LayoutMathTest {
     }
 
     @Test
+    fun carSurfaceIgnoresVisibleAreaAndDrawsNoButtons() {
+        val sizes = listOf(intArrayOf(800, 480), intArrayOf(1280, 720), intArrayOf(1920, 720), intArrayOf(480, 800))
+        for (size in sizes) {
+            val full = LayoutMath.carSurface(size[0], size[1], true, true, false, 22)
+            val again = LayoutMath.carSurface(size[0], size[1], true, true, false, 22)
+            assertTrue(full.leftButtons.isEmpty() && full.rightButtons.isEmpty())
+            assertTrue(full.speed.left == 0 && full.speed.top == 0 && full.speed.bottom == size[1])
+            assertTrue(full.map.right == size[0] && full.map.top == 0 && full.map.bottom == size[1])
+            assertTrue(full.speed.width + full.map.width == size[0])
+            assertTrue(full == again)
+            val pad = LayoutMath.stablePadding(full.map, 40, 20, size[0] - 40, size[1] - 80)
+            assertTrue(pad.top == 20)
+            assertTrue(pad.bottom == 80)
+        }
+    }
+
+    @Test
     fun speedoOnlyKeepsSideButtonsApart() {
         val layout = LayoutMath.split(
             width = 800,
