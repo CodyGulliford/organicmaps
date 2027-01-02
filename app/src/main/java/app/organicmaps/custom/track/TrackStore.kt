@@ -23,9 +23,12 @@ class TrackStore(context: Context) {
         file.delete()
     }
 
-    fun recolor(file: File, color: String): File {
-        val track = read(file).copy(color = color)
+    fun recolor(file: File, color: String): File = rewrite(file, read(file).copy(color = color))
+
+    fun rewrite(file: File, track: GpxTrack): File {
         file.writeText(GpxCodec.write(track))
         return file
     }
+
+    fun journalFile(): File = File(dir, "recording.live")
 }

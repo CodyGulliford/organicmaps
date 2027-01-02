@@ -15,20 +15,33 @@ class TrackRecorder(
     private var lastFix: Fix? = null
     var recording: Boolean = false
         private set
+    var paused: Boolean = false
+        private set
 
-    fun start() {
+    fun start(existing: List<TrackPoint> = emptyList()) {
         points.clear()
+        points.addAll(existing)
         lastFix = null
         recording = true
+        paused = false
+    }
+
+    fun pause() {
+        paused = true
+    }
+
+    fun resume() {
+        if (recording) paused = false
     }
 
     fun stop(): List<TrackPoint> {
         recording = false
+        paused = false
         return points.toList()
     }
 
     fun onFix(fix: Fix): Boolean {
-        if (!recording) return false
+        if (!recording || paused) return false
         val previous = lastFix
         if (previous != null) {
             val moved = MotionInterpolator.distanceMeters(previous, fix)

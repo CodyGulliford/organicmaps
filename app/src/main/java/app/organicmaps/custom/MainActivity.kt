@@ -36,6 +36,7 @@ import app.organicmaps.custom.ride.LayoutMath
 import app.organicmaps.custom.ride.RideBus
 import app.organicmaps.custom.ride.RideService
 import app.organicmaps.custom.track.GpxCodec
+import app.organicmaps.custom.track.TrackEdit
 import app.organicmaps.custom.track.TrackGuide
 import app.organicmaps.custom.track.TrackStore
 import org.maplibre.android.maps.MapView
@@ -66,6 +67,8 @@ class MainActivity : AppCompatActivity(), RideBus.Listener {
     private var insetLeft = 0
     private var insetRight = 0
     private var lastFix: Fix? = null
+    private var undoFile: java.io.File? = null
+    private var undoTrack: app.organicmaps.custom.track.GpxTrack? = null
 
     private val permission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         startRideService()
@@ -83,7 +86,12 @@ class MainActivity : AppCompatActivity(), RideBus.Listener {
             rideMap.tick(now)
             rideMap.drawLive(RideBus.liveTrack)
             gauge.tick()
+            if (!analogOverlay && !RideBus.speedoOnly) speed.text = "${gauge.shownKmh()} km/h"
             updateGuide()
+            if (RideBus.pendingTrackName) {
+                RideBus.pendingTrackName = false
+                promptTrackName()
+            }
             Choreographer.getInstance().postFrameCallback(this)
         }
     }
@@ -99,6 +107,12 @@ class MainActivity : AppCompatActivity(), RideBus.Listener {
         mapView = MapView(this)
         rideMap = RideMap(this, mapView)
         rideMap.setMode(runCatching { ViewMode.valueOf(prefs.getString("view_mode", "FOLLOW_3D")!!) }.getOrDefault(ViewMode.FOLLOW_3D))
+        rideMap.onFollowChanged = { following ->
+            rideMap.let {
+                leftButtons.getOrNull(4)?.alpha = if (following) 1f else 0.45f
+                leftButtons.getOrNull(4)?.contentDescription = if (following) "Following location" else "Follow off, tap to recentre"
+            }
+        }
         speed = TextView(this).apply {
             setTextColor(Color.WHITE)
             setBackgroundColor(Color.parseColor("#E6101418"))
@@ -123,6 +137,10 @@ class MainActivity : AppCompatActivity(), RideBus.Listener {
         }
         divider = View(this).apply { setBackgroundColor(Color.parseColor("#FFE53935")) }
         recordButton = iconButton(R.drawable.ic_record, "Record track") { toggleRecord() }
+        recordButton.setOnLongClickListener {
+            stopRecord(askName = true)
+            true
+        }
         leftButtons += recordButton
         leftButtons += iconButton(R.drawable.ic_add, "Zoom in") { rideMap.zoomBy(1.0) }
         leftButtons += iconButton(R.drawable.ic_remove, "Zoom out") { rideMap.zoomBy(-1.0) }
@@ -374,14 +392,51 @@ class MainActivity : AppCompatActivity(), RideBus.Listener {
     }
 
     private fun toggleRecord() {
-        val action = if (RideBus.recording) RideService.ACTION_STOP_RECORD else RideService.ACTION_START_RECORD
+        val action = when {
+            !RideBus.recording -> RideService.ACTION_START_RECORD
+            RideBus.paused -> RideService.ACTION_RESUME_RECORD
+            else -> RideService.ACTION_PAUSE_RECORD
+        }
         startService(Intent(this, RideService::class.java).setAction(action))
+        main.postDelayed({ refreshRecordButton() }, 250)
+    }
+
+    private fun stopRecord(askName: Boolean) {
+        startService(
+            Intent(this, RideService::class.java)
+                .setAction(RideService.ACTION_STOP_RECORD)
+                .putExtra(RideService.EXTRA_ASK_NAME, askName),
+        )
         main.postDelayed({
-            recordButton.setImageResource(if (RideBus.recording) R.drawable.ic_stop else R.drawable.ic_record)
-            recordButton.setColorFilter(if (RideBus.recording) Color.parseColor("#E53935") else Color.WHITE)
-            recordButton.contentDescription = if (RideBus.recording) "Stop recording" else "Record track"
+            refreshRecordButton()
             reloadTracks()
-        }, 300)
+        }, 400)
+    }
+
+    private fun refreshRecordButton() {
+        val recording = RideBus.recording && !RideBus.paused
+        recordButton.setImageResource(if (recording) R.drawable.ic_stop else R.drawable.ic_record)
+        recordButton.setColorFilter(if (RideBus.recording) Color.parseColor("#E53935") else Color.WHITE)
+        recordButton.contentDescription = when {
+            !RideBus.recording -> "Record track"
+            RideBus.paused -> "Resume recording"
+            else -> "Pause recording"
+        }
+    }
+
+    private fun promptTrackName() {
+        val latest = tracks.list().firstOrNull() ?: return
+        val input = android.widget.EditText(this).apply { setText(tracks.read(latest).name) }
+        AlertDialog.Builder(this)
+            .setTitle("Name this ride")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val name = input.text.toString().ifBlank { tracks.read(latest).name }
+                tracks.rewrite(latest, tracks.read(latest).copy(name = name))
+                reloadTracks()
+            }
+            .setNegativeButton("Keep", null)
+            .show()
     }
 
     private fun reloadMap() {
@@ -389,7 +444,8 @@ class MainActivity : AppCompatActivity(), RideBus.Listener {
     }
 
     private fun reloadTracks() {
-        rideMap.drawTracks(tracks.list().map { tracks.read(it) })
+        val hidden = prefs().getStringSet("hidden_tracks", emptySet()).orEmpty()
+        rideMap.drawTracks(tracks.list().filter { it.name !in hidden }.map { tracks.read(it) })
     }
 
     private fun showSettings() {
@@ -479,43 +535,147 @@ class MainActivity : AppCompatActivity(), RideBus.Listener {
     }
 
     private fun showTracks() {
-        val files = tracks.list()
+        val query = android.widget.EditText(this).apply { hint = "Search tracks" }
+        AlertDialog.Builder(this)
+            .setTitle("Saved tracks")
+            .setView(query)
+            .setPositiveButton("Search") { _, _ -> showTrackList(query.text.toString(), "date") }
+            .setNeutralButton("Sort") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setItems(arrayOf("Date", "Name", "Distance")) { _, which ->
+                        showTrackList("", listOf("date", "name", "distance")[which])
+                    }
+                    .show()
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun showTrackList(query: String, sort: String) {
+        var files = tracks.list()
+        if (query.isNotBlank()) files = files.filter { tracks.read(it).name.contains(query, ignoreCase = true) }
+        files = when (sort) {
+            "name" -> files.sortedBy { tracks.read(it).name.lowercase() }
+            "distance" -> files.sortedByDescending { TrackEdit.stats(tracks.read(it).points).distanceM }
+            else -> files.sortedByDescending { it.lastModified() }
+        }
         if (files.isEmpty()) {
             AlertDialog.Builder(this).setMessage("No saved tracks").setPositiveButton("OK", null).show()
             return
         }
-        val labels = files.map { tracks.read(it).name + "  " + tracks.read(it).color }.toTypedArray()
+        val labels = files.map { tracks.read(it).name }.toTypedArray()
         AlertDialog.Builder(this).setTitle("Saved tracks").setItems(labels) { _, index -> trackActions(files[index]) }.show()
     }
 
     private fun trackActions(file: java.io.File) {
         val colors = arrayOf("#FFCC00", "#E53935", "#43A047", "#1E88E5", "#8E24AA", "#FB8C00")
         AlertDialog.Builder(this)
-            .setItems(arrayOf("Go to track", "Change colour", "Export GPX", "Delete")) { _, which ->
-                when (which) {
-                    0 -> {
-                        RideBus.guideTrack = tracks.read(file).points
-                        RideBus.guideToStart = false
-                        RideBus.guideFollowing = false
-                    }
-                    1 -> {
-                        val next = colors[(colors.indexOf(tracks.read(file).color) + 1).mod(colors.size)]
-                        tracks.recolor(file, next)
-                        reloadTracks()
-                    }
-                    2 -> {
-                        val share = Intent(Intent.ACTION_SEND).apply {
-                            type = "application/gpx+xml"
-                            putExtra(Intent.EXTRA_TEXT, file.readText())
-                        }
-                        startActivity(Intent.createChooser(share, "Export GPX"))
-                    }
-                    3 -> {
-                        tracks.delete(file)
-                        reloadMap()
-                    }
+            .setItems(arrayOf("Go to track", "Rename", "Change colour", "Notes", "Stats", "Trim", "Delete section", "Split", "Merge with next", "Show or hide on map", "Undo last edit", "Export GPX", "Delete")) { _, which ->
+                editTrack(file, which, colors)
+            }
+            .show()
+    }
+
+    private fun editTrack(file: java.io.File, which: Int, colors: Array<String>) {
+        val track = tracks.read(file)
+        fun save(updated: app.organicmaps.custom.track.GpxTrack) {
+            undoFile = file
+            undoTrack = track
+            tracks.rewrite(file, updated)
+            reloadTracks()
+        }
+        when (which) {
+            0 -> {
+                RideBus.guideTrack = track.points
+                RideBus.guideToStart = false
+                RideBus.guideFollowing = false
+            }
+            1 -> {
+                val input = android.widget.EditText(this).apply { setText(track.name) }
+                AlertDialog.Builder(this).setTitle("Rename").setView(input)
+                    .setPositiveButton("Save") { _, _ -> save(track.copy(name = input.text.toString().ifBlank { track.name })) }
+                    .show()
+            }
+            2 -> {
+                val next = colors[(colors.indexOf(track.color) + 1).mod(colors.size)]
+                save(track.copy(color = next))
+            }
+            3 -> {
+                val input = android.widget.EditText(this).apply { setText(track.notes) }
+                AlertDialog.Builder(this).setTitle("Notes").setView(input)
+                    .setPositiveButton("Save") { _, _ -> save(track.copy(notes = input.text.toString())) }
+                    .show()
+            }
+            4 -> {
+                val stats = TrackEdit.stats(track.points)
+                val gain = stats.elevationGainM?.let { "\nElevation gain ${it.toInt()} m" }.orEmpty()
+                AlertDialog.Builder(this).setTitle(track.name).setMessage(
+                    "Distance ${"%.1f".format(stats.distanceM / 1000.0)} km\n" +
+                        "Duration ${stats.durationMs / 60000} min\n" +
+                        "Moving ${stats.movingMs / 60000} min\n" +
+                        "Average ${"%.0f".format(stats.avgSpeedMps * 3.6)} km/h\n" +
+                        "Max ${"%.0f".format(stats.maxSpeedMps * 3.6)} km/h$gain",
+                ).setPositiveButton("OK", null).show()
+            }
+            5 -> askIndex(track.points.size, "Trim start index") { start ->
+                askIndex(track.points.size, "Trim end index") { end ->
+                    save(track.copy(points = TrackEdit.trim(track.points, start, end)))
                 }
             }
+            6 -> askIndex(track.points.size, "Delete from index") { start ->
+                askIndex(track.points.size, "Delete to index") { end ->
+                    save(track.copy(points = TrackEdit.deleteSection(track.points, start, end)))
+                }
+            }
+            7 -> askIndex(track.points.size, "Split at index") { index ->
+                val parts = TrackEdit.split(track.points, index)
+                save(track.copy(points = parts.first))
+                tracks.save(track.copy(name = track.name + " 2", points = parts.second))
+            }
+            8 -> {
+                val other = tracks.list().firstOrNull { it != file } ?: return
+                save(track.copy(points = TrackEdit.merge(track.points, tracks.read(other).points)))
+                tracks.delete(other)
+            }
+            9 -> {
+                val hidden = prefs().getStringSet("hidden_tracks", emptySet()).orEmpty().toMutableSet()
+                if (!hidden.add(file.name)) hidden.remove(file.name)
+                prefs().edit().putStringSet("hidden_tracks", hidden).apply()
+                reloadTracks()
+            }
+            10 -> {
+                val previous = undoTrack
+                val target = undoFile
+                if (previous != null && target != null) {
+                    tracks.rewrite(target, previous)
+                    undoTrack = null
+                    reloadTracks()
+                }
+            }
+            11 -> {
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/gpx+xml"
+                    putExtra(Intent.EXTRA_TEXT, GpxCodec.write(track))
+                }
+                startActivity(Intent.createChooser(share, "Export GPX"))
+            }
+            12 -> AlertDialog.Builder(this).setMessage("Delete ${track.name}?")
+                .setPositiveButton("Delete") { _, _ ->
+                    tracks.delete(file)
+                    reloadMap()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+    }
+
+    private fun askIndex(size: Int, title: String, done: (Int) -> Unit) {
+        val input = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            hint = "0 to ${size - 1}"
+        }
+        AlertDialog.Builder(this).setTitle(title).setView(input)
+            .setPositiveButton("OK") { _, _ -> done(input.text.toString().toIntOrNull() ?: 0) }
             .show()
     }
 

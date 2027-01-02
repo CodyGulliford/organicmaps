@@ -11,6 +11,8 @@ data class GpxTrack(
     val name: String,
     val color: String,
     val points: List<TrackPoint>,
+    val notes: String = "",
+    val visible: Boolean = true,
 )
 
 object GpxCodec {
@@ -22,6 +24,7 @@ object GpxCodec {
     private val time = Regex("""<time>([^<]+)</time>""", RegexOption.IGNORE_CASE)
     private val name = Regex("""<name>([^<]*)</name>""", RegexOption.IGNORE_CASE)
     private val color = Regex("""<(?:dualsport|lean):color>([^<]+)</(?:dualsport|lean):color>""", RegexOption.IGNORE_CASE)
+    private val notes = Regex("""<desc>([^<]*)</desc>""", RegexOption.IGNORE_CASE)
 
     fun write(track: GpxTrack): String {
         val body = StringBuilder()
@@ -31,6 +34,7 @@ object GpxCodec {
         ).append('\n')
         body.append("  <trk>\n")
         body.append("    <name>").append(escape(track.name)).append("</name>\n")
+        if (track.notes.isNotBlank()) body.append("    <desc>").append(escape(track.notes)).append("</desc>\n")
         body.append("    <extensions><dualsport:color>").append(escape(track.color)).append("</dualsport:color></extensions>\n")
         body.append("    <trkseg>\n")
         for (point in track.points) {
@@ -46,6 +50,7 @@ object GpxCodec {
     fun read(xml: String): GpxTrack {
         val trackName = name.find(xml)?.groupValues?.get(1)?.trim().orEmpty().ifEmpty { "Imported track" }
         val trackColor = color.find(xml)?.groupValues?.get(1)?.trim().orEmpty().ifEmpty { "#FFCC00" }
+        val trackNotes = notes.find(xml)?.groupValues?.get(1)?.trim().orEmpty()
         val points = trkpt.findAll(xml).map { match ->
             val inner = match.groupValues[3]
             TrackPoint(
@@ -55,7 +60,7 @@ object GpxCodec {
                 timeMs = time.find(inner)?.groupValues?.get(1)?.let { parseIso(it) },
             )
         }.toList()
-        return GpxTrack(trackName, trackColor, points)
+        return GpxTrack(trackName, trackColor, points, trackNotes)
     }
 
     private fun escape(value: String): String =

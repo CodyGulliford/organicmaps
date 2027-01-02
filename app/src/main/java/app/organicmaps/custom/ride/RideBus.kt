@@ -13,6 +13,9 @@ object RideBus {
     @Volatile var latest: Fix? = null
         private set
     @Volatile var recording: Boolean = false
+    @Volatile var paused: Boolean = false
+    @Volatile var pendingTrackName: Boolean = false
+    @Volatile var followCamera: Boolean = true
     @Volatile var liveTrack: List<TrackPoint> = emptyList()
     @Volatile var guideTrack: List<TrackPoint> = emptyList()
     @Volatile var guideToStart: Boolean = false

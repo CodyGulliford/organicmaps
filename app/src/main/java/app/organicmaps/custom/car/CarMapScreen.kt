@@ -31,6 +31,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import app.organicmaps.custom.R
 import app.organicmaps.custom.map.RideMap
+import app.organicmaps.custom.map.ViewIcons
 import app.organicmaps.custom.map.ViewMode
 import app.organicmaps.custom.region.RegionStore
 import app.organicmaps.custom.ride.AnalogSpeedView
@@ -68,9 +69,9 @@ class CarMapScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback
             .build()
         // Keep the host button order Cody already approved.
         val strip = ActionStrip.Builder()
-            .addAction(icon(R.drawable.ic_record) { toggleRecord() })
+            .addAction(icon(if (RideBus.recording && !RideBus.paused) R.drawable.ic_stop else R.drawable.ic_record) { toggleRecord() })
             .addAction(icon(R.drawable.ic_my_location) { presentation?.rideMap?.recenter() })
-            .addAction(icon(R.drawable.ic_explore) { presentation?.cycleViewFromHost() })
+            .addAction(icon(ViewIcons.icon(savedViewMode())) { presentation?.cycleViewFromHost() })
             .addAction(icon(R.drawable.ic_settings) { screenManager.push(CarSettingsScreen(carContext) { presentation?.relayout() }) })
             .build()
         return NavigationTemplate.Builder()
@@ -130,14 +131,25 @@ class CarMapScreen(carContext: CarContext) : Screen(carContext), SurfaceCallback
         )
         val created = CarPresentation(carContext, display!!.display)
         created.show()
+        created.onViewChanged = { invalidate() }
         created.layoutFullSurface()
         if (!stable.isEmpty) created.applyStableArea(stable)
         presentation = created
     }
 
+    private fun savedViewMode(): ViewMode {
+        val saved = carContext.getSharedPreferences("lean", android.content.Context.MODE_PRIVATE).getString("view_mode", "FOLLOW_3D")
+        return runCatching { ViewMode.valueOf(saved!!) }.getOrDefault(ViewMode.FOLLOW_3D)
+    }
+
     private fun toggleRecord() {
-        val action = if (RideBus.recording) RideService.ACTION_STOP_RECORD else RideService.ACTION_START_RECORD
+        val action = when {
+            !RideBus.recording -> RideService.ACTION_START_RECORD
+            RideBus.paused -> RideService.ACTION_RESUME_RECORD
+            else -> RideService.ACTION_PAUSE_RECORD
+        }
         carContext.startService(Intent(carContext, RideService::class.java).setAction(action))
+        invalidate()
     }
 
     private fun releaseDisplayOnly() {
@@ -182,6 +194,14 @@ class CarSettingsScreen(
             .addItem(row(if (prefs.getBoolean("large_speed", true)) "Narrower speedometer" else "Wider speedometer") {
                 prefs.edit().putBoolean("large_speed", !prefs.getBoolean("large_speed", true)).apply()
                 onChanged()
+                screenManager.pop()
+            })
+            .addItem(row("Stop and save recording") {
+                carContext.startService(
+                    Intent(carContext, RideService::class.java)
+                        .setAction(RideService.ACTION_STOP_RECORD)
+                        .putExtra(RideService.EXTRA_ASK_NAME, false),
+                )
                 screenManager.pop()
             })
             .addItem(row(if (prefs.getBoolean("speed_on_left", true)) "Speedometer on the right" else "Speedometer on the left") {
@@ -381,14 +401,17 @@ private class CarPresentation(
     fun onFix(fix: Fix) {
         lastFix = fix
         rideMap.onFix(fix)
-        if (::speed.isInitialized) speed.text = "${(fix.speedMps * 3.6f).toInt()} km/h"
+        if (::speed.isInitialized) speed.text = "${gauge.shownKmh()} km/h"
         if (::gauge.isInitialized) gauge.setSpeedMps(fix.speedMps)
     }
 
     fun cycleViewFromHost() {
         rideMap.cycleView()
         context.getSharedPreferences("lean", Context.MODE_PRIVATE).edit().putString("view_mode", rideMap.mode.name).apply()
+        onViewChanged?.invoke()
     }
+
+    var onViewChanged: (() -> Unit)? = null
 
     private fun updateGuide() {
         val fix = lastFix ?: return

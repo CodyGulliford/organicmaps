@@ -11,9 +11,9 @@ import kotlin.math.sin
 
 /** Analog speedometer. The needle eases toward the latest speed. */
 class AnalogSpeedView(context: Context) : View(context) {
-    private var targetKmh = 0f
-    private var shownKmh = 0f
+    private val smoother = SpeedSmoother()
     private var maxKmh = 160f
+    private var lastFrameMs = 0L
     private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 10f
@@ -42,15 +42,21 @@ class AnalogSpeedView(context: Context) : View(context) {
     private val face = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF101418.toInt() }
 
     fun setSpeedMps(speedMps: Float) {
-        targetKmh = (speedMps * 3.6f).coerceAtLeast(0f)
-        if (targetKmh > maxKmh) maxKmh = ((targetKmh / 20f).toInt() + 1) * 20f
-        invalidate()
+        smoother.onSpeed(speedMps, System.currentTimeMillis())
+        val kmh = speedMps * 3.6f
+        if (kmh > maxKmh) maxKmh = ((kmh / 20f).toInt() + 1) * 20f
     }
 
     fun tick() {
-        shownKmh += (targetKmh - shownKmh) * 0.18f
-        if (kotlin.math.abs(targetKmh - shownKmh) > 0.05f) invalidate()
+        val now = System.currentTimeMillis()
+        val dt = if (lastFrameMs == 0L) 16f else (now - lastFrameMs).toFloat()
+        lastFrameMs = now
+        val before = smoother.needleMps
+        smoother.frame(now, dt)
+        if (kotlin.math.abs(smoother.needleMps - before) > 0.01f) invalidate()
     }
+
+    fun shownKmh(): Int = smoother.shownKmh
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), face)
@@ -85,6 +91,7 @@ class AnalogSpeedView(context: Context) : View(context) {
             }
             mark += 10
         }
+        val shownKmh = smoother.needleMps * 3.6f
         val needleAngle = Math.toRadians(135.0 + 270.0 * (shownKmh / maxKmh).coerceIn(0f, 1f))
         canvas.drawLine(
             cx,
@@ -93,7 +100,7 @@ class AnalogSpeedView(context: Context) : View(context) {
             cy + sin(needleAngle).toFloat() * radius * 0.78f,
             needle,
         )
-        canvas.drawText("${shownKmh.toInt()}", cx, cy + readout.textSize * 0.9f, readout)
+        canvas.drawText("${smoother.shownKmh}", cx, cy + readout.textSize * 0.9f, readout)
         canvas.drawText("km/h", cx, cy + readout.textSize * 1.35f, label)
     }
 }

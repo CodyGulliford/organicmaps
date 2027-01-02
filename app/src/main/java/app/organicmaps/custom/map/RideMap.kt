@@ -47,6 +47,12 @@ class RideMap(
         private set
     private var lastCameraMs = 0L
     private var styleReady = false
+    private var stableLeft = 0
+    private var stableTop = 0
+    private var stableRight = 0
+    private var stableBottom = 0
+    private var appliedPadding: FollowPadding? = null
+    var onFollowChanged: ((Boolean) -> Unit)? = null
 
     fun start(saved: android.os.Bundle?) {
         mapView.onCreate(saved)
@@ -59,14 +65,16 @@ class RideMap(
             ready.uiSettings.isLogoEnabled = false
             ready.uiSettings.isCompassEnabled = false
             ready.uiSettings.isRotateGesturesEnabled = true
-            ready.addOnMapClickListener {
-                follow = true
-                false
+            ready.addOnCameraMoveStartedListener { reason ->
+                if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
+                    setFollow(false)
+                }
             }
             ready.setStyle(Style.Builder().fromJson(MapStyle.json(mapFile))) { style ->
                 styleReady = true
                 ensureOverlays(style)
                 drawTracks(tracks)
+                applyFollowPadding()
                 applyCamera(interpolator.sample(System.currentTimeMillis()), force = true)
                 onReady()
             }
@@ -80,15 +88,44 @@ class RideMap(
     fun tick(nowMs: Long) {
         val sample = interpolator.sample(nowMs) ?: return
         drawArrow(sample)
-        if (follow && nowMs - lastCameraMs >= 16) {
+        if (follow) {
+            applyFollowPadding()
             applyCamera(sample, force = false)
             lastCameraMs = nowMs
         }
     }
 
+    fun setStableInsets(left: Int, top: Int, right: Int, bottom: Int) {
+        stableLeft = left
+        stableTop = top
+        stableRight = right
+        stableBottom = bottom
+        appliedPadding = null
+        applyFollowPadding()
+    }
+
+    private fun applyFollowPadding() {
+        val ready = map ?: return
+        val width = mapView.width
+        val height = mapView.height
+        if (width <= 0 || height <= 0) return
+        val padding = FollowCamera.padding(width, height, mode, stableLeft, stableTop, stableRight, stableBottom)
+        if (padding == appliedPadding) return
+        ready.setPadding(padding.left, padding.top, padding.right, padding.bottom)
+        appliedPadding = padding
+    }
+
+    private fun setFollow(enabled: Boolean) {
+        if (follow == enabled) return
+        follow = enabled
+        onFollowChanged?.invoke(enabled)
+    }
+
     fun setMode(next: ViewMode) {
         mode = next
-        follow = true
+        appliedPadding = null
+        setFollow(true)
+        applyFollowPadding()
         applyCamera(interpolator.sample(System.currentTimeMillis()), force = true)
     }
 
@@ -98,7 +135,9 @@ class RideMap(
             ViewMode.HEADING -> ViewMode.FOLLOW_3D
             ViewMode.FOLLOW_3D -> ViewMode.NORTH
         }
-        follow = true
+        appliedPadding = null
+        setFollow(true)
+        applyFollowPadding()
         applyCamera(interpolator.sample(System.currentTimeMillis()), force = true)
     }
 
@@ -134,22 +173,25 @@ class RideMap(
             ZoomPreset.MEDIUM -> ZoomPreset.FAR
             ZoomPreset.FAR -> ZoomPreset.CLOSE
         }
-        follow = true
+        setFollow(true)
         applyCamera(interpolator.sample(System.currentTimeMillis()), force = true)
     }
 
     fun zoomBy(delta: Double) {
         val current = map ?: return
-        follow = false
-        current.moveCamera(CameraUpdateFactory.zoomBy(delta))
+        val next = (current.cameraPosition.zoom + delta).coerceIn(3.0, 20.0)
+        preset = ZoomPreset.entries.minBy { kotlin.math.abs(it.zoom - next) }
+        current.moveCamera(CameraUpdateFactory.zoomTo(next))
+        if (follow) applyCamera(interpolator.sample(System.currentTimeMillis()), force = true)
     }
 
     fun setMapPadding(left: Int, top: Int, right: Int, bottom: Int) {
-        map?.setPadding(left, top, right, bottom)
+        setStableInsets(left, top, right, bottom)
     }
 
     fun recenter() {
-        follow = true
+        setFollow(true)
+        applyFollowPadding()
         applyCamera(interpolator.sample(System.currentTimeMillis()), force = true)
     }
 
