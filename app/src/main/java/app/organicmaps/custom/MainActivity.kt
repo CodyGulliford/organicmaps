@@ -37,6 +37,7 @@ import app.organicmaps.custom.ride.RideBus
 import app.organicmaps.custom.ride.RideService
 import app.organicmaps.custom.track.GpxCodec
 import app.organicmaps.custom.track.TrackEdit
+import app.organicmaps.custom.track.TrackEditActivity
 import app.organicmaps.custom.track.TrackGuide
 import app.organicmaps.custom.track.TrackStore
 import org.maplibre.android.maps.MapView
@@ -78,6 +79,38 @@ class MainActivity : AppCompatActivity(), RideBus.Listener {
     }
     private val importMap = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) io.execute { importRegion(uri) }
+    }
+    private var editingFile: java.io.File? = null
+    private var editingMode: String = TrackEditActivity.MODE_TRIM
+    private val editTrackPreview = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val file = editingFile ?: return@registerForActivityResult
+        if (result.resultCode != RESULT_OK) return@registerForActivityResult
+        val data = result.data ?: return@registerForActivityResult
+        val start = data.getIntExtra(TrackEditActivity.EXTRA_START, 0)
+        val end = data.getIntExtra(TrackEditActivity.EXTRA_END, 0)
+        val track = tracks.read(file)
+        undoFile = file
+        undoTrack = track
+        when (editingMode) {
+            TrackEditActivity.MODE_DELETE -> tracks.rewrite(file, track.copy(points = TrackEdit.deleteSection(track.points, start, end)))
+            TrackEditActivity.MODE_SPLIT -> {
+                val parts = TrackEdit.split(track.points, end)
+                tracks.rewrite(file, track.copy(points = parts.first))
+                tracks.save(track.copy(name = track.name + " 2", points = parts.second))
+            }
+            else -> tracks.rewrite(file, track.copy(points = TrackEdit.trim(track.points, start, end)))
+        }
+        reloadTracks()
+    }
+
+    private fun openTrackEditor(file: java.io.File, mode: String) {
+        editingFile = file
+        editingMode = mode
+        editTrackPreview.launch(
+            Intent(this, TrackEditActivity::class.java)
+                .putExtra(TrackEditActivity.EXTRA_PATH, file.absolutePath)
+                .putExtra(TrackEditActivity.EXTRA_MODE, mode),
+        )
     }
 
     private val frames = object : Choreographer.FrameCallback {
@@ -617,21 +650,9 @@ class MainActivity : AppCompatActivity(), RideBus.Listener {
                         "Max ${"%.0f".format(stats.maxSpeedMps * 3.6)} km/h$gain",
                 ).setPositiveButton("OK", null).show()
             }
-            5 -> askIndex(track.points.size, "Trim start index") { start ->
-                askIndex(track.points.size, "Trim end index") { end ->
-                    save(track.copy(points = TrackEdit.trim(track.points, start, end)))
-                }
-            }
-            6 -> askIndex(track.points.size, "Delete from index") { start ->
-                askIndex(track.points.size, "Delete to index") { end ->
-                    save(track.copy(points = TrackEdit.deleteSection(track.points, start, end)))
-                }
-            }
-            7 -> askIndex(track.points.size, "Split at index") { index ->
-                val parts = TrackEdit.split(track.points, index)
-                save(track.copy(points = parts.first))
-                tracks.save(track.copy(name = track.name + " 2", points = parts.second))
-            }
+            5 -> openTrackEditor(file, TrackEditActivity.MODE_TRIM)
+            6 -> openTrackEditor(file, TrackEditActivity.MODE_DELETE)
+            7 -> openTrackEditor(file, TrackEditActivity.MODE_SPLIT)
             8 -> {
                 val other = tracks.list().firstOrNull { it != file } ?: return
                 save(track.copy(points = TrackEdit.merge(track.points, tracks.read(other).points)))

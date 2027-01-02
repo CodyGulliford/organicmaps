@@ -49,7 +49,7 @@ class TrackRecorder(
             if (moved < minDistanceM && waited < minIntervalMs) return false
         }
         lastFix = fix
-        points.add(TrackPoint(fix.lat, fix.lon, timeMs = fix.timeMs))
+        points.add(TrackPoint(fix.lat, fix.lon, ele = fix.ele, timeMs = fix.fixTimeMs, speedMps = fix.speedMps))
         return true
     }
 

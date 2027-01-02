@@ -172,48 +172,39 @@ class CarSettingsScreen(
 ) : Screen(carContext) {
     override fun onGetTemplate(): Template {
         val prefs = carContext.getSharedPreferences("lean", Context.MODE_PRIVATE)
-        val list = ItemList.Builder()
-            .addItem(row(if (RideBus.speedoOnly) "Show map" else "Speedometer only") {
+        val limit = carListLimit(carContext)
+        val rows = listOf(
+            row(if (RideBus.speedoOnly) "Show map" else "Speedometer only") {
                 RideBus.speedoOnly = !RideBus.speedoOnly
                 prefs.edit().putBoolean("speedo_only", RideBus.speedoOnly).apply()
                 onChanged()
                 screenManager.pop()
-            })
-            .addItem(row("Go to newest track") {
-                startNewestTrack()
-                screenManager.pop()
-            })
-            .addItem(row("Saved tracks") {
-                screenManager.push(CarTracksScreen(carContext))
-            })
-            .addItem(row(if (prefs.getBoolean("analog_overlay", false)) "Digital speedometer" else "Analog speedometer") {
-                prefs.edit().putBoolean("analog_overlay", !prefs.getBoolean("analog_overlay", false)).apply()
-                onChanged()
-                screenManager.pop()
-            })
-            .addItem(row(if (prefs.getBoolean("large_speed", true)) "Narrower speedometer" else "Wider speedometer") {
-                prefs.edit().putBoolean("large_speed", !prefs.getBoolean("large_speed", true)).apply()
-                onChanged()
-                screenManager.pop()
-            })
-            .addItem(row("Stop and save recording") {
+            },
+            row("Stop and save recording") {
                 carContext.startService(
                     Intent(carContext, RideService::class.java)
                         .setAction(RideService.ACTION_STOP_RECORD)
                         .putExtra(RideService.EXTRA_ASK_NAME, false),
                 )
                 screenManager.pop()
-            })
-            .addItem(row(if (prefs.getBoolean("speed_on_left", true)) "Speedometer on the right" else "Speedometer on the left") {
-                prefs.edit().putBoolean("speed_on_left", !prefs.getBoolean("speed_on_left", true)).apply()
-                onChanged()
+            },
+            row("Go to newest track") {
+                startNewestTrack()
                 screenManager.pop()
-            })
-            .build()
+            },
+            row("Saved tracks") {
+                screenManager.push(CarTracksScreen(carContext))
+            },
+            row("Speedometer") {
+                screenManager.push(CarSpeedometerScreen(carContext, onChanged))
+            },
+        )
+        val list = ItemList.Builder()
+        rows.take(limit).forEach { list.addItem(it) }
         return ListTemplate.Builder()
             .setTitle("Settings")
             .setHeaderAction(Action.BACK)
-            .setSingleList(list)
+            .setSingleList(list.build())
             .build()
     }
 
@@ -230,11 +221,50 @@ class CarSettingsScreen(
         Row.Builder().setTitle(title).setOnClickListener(click).build()
 }
 
+fun carListLimit(carContext: CarContext): Int {
+    val host = runCatching {
+        carContext.getCarService(androidx.car.app.constraints.ConstraintManager::class.java)
+            .getContentLimit(androidx.car.app.constraints.ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
+    }.getOrDefault(6)
+    return host.coerceIn(1, 6)
+}
+
+class CarSpeedometerScreen(
+    carContext: CarContext,
+    private val onChanged: () -> Unit,
+) : Screen(carContext) {
+    override fun onGetTemplate(): Template {
+        val prefs = carContext.getSharedPreferences("lean", Context.MODE_PRIVATE)
+        val list = ItemList.Builder()
+            .addItem(Row.Builder().setTitle(if (prefs.getBoolean("analog_overlay", false)) "Digital speedometer" else "Analog speedometer").setOnClickListener {
+                prefs.edit().putBoolean("analog_overlay", !prefs.getBoolean("analog_overlay", false)).apply()
+                onChanged()
+                screenManager.pop()
+            }.build())
+            .addItem(Row.Builder().setTitle(if (prefs.getBoolean("large_speed", true)) "Narrower speedometer" else "Wider speedometer").setOnClickListener {
+                prefs.edit().putBoolean("large_speed", !prefs.getBoolean("large_speed", true)).apply()
+                onChanged()
+                screenManager.pop()
+            }.build())
+            .addItem(Row.Builder().setTitle(if (prefs.getBoolean("speed_on_left", true)) "Speedometer on the right" else "Speedometer on the left").setOnClickListener {
+                prefs.edit().putBoolean("speed_on_left", !prefs.getBoolean("speed_on_left", true)).apply()
+                onChanged()
+                screenManager.pop()
+            }.build())
+            .build()
+        return ListTemplate.Builder()
+            .setTitle("Speedometer")
+            .setHeaderAction(Action.BACK)
+            .setSingleList(list)
+            .build()
+    }
+}
+
 class CarTracksScreen(carContext: CarContext) : Screen(carContext) {
     override fun onGetTemplate(): Template {
         val store = TrackStore(carContext)
         val list = ItemList.Builder()
-        val files = store.list()
+        val files = store.list().take(carListLimit(carContext))
         if (files.isEmpty()) {
             list.addItem(Row.Builder().setTitle("No saved tracks").build())
         } else {

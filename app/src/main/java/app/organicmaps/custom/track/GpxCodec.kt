@@ -5,6 +5,7 @@ data class TrackPoint(
     val lon: Double,
     val ele: Double? = null,
     val timeMs: Long? = null,
+    val speedMps: Float? = null,
 )
 
 data class GpxTrack(
@@ -25,6 +26,7 @@ object GpxCodec {
     private val name = Regex("""<name>([^<]*)</name>""", RegexOption.IGNORE_CASE)
     private val color = Regex("""<(?:dualsport|lean):color>([^<]+)</(?:dualsport|lean):color>""", RegexOption.IGNORE_CASE)
     private val notes = Regex("""<desc>([^<]*)</desc>""", RegexOption.IGNORE_CASE)
+    private val speed = Regex("""<dualsport:speed>([^<]+)</dualsport:speed>""", RegexOption.IGNORE_CASE)
 
     fun write(track: GpxTrack): String {
         val body = StringBuilder()
@@ -41,6 +43,7 @@ object GpxCodec {
             body.append("      <trkpt lat=\"").append(point.lat).append("\" lon=\"").append(point.lon).append("\">")
             if (point.ele != null) body.append("<ele>").append(point.ele).append("</ele>")
             if (point.timeMs != null) body.append("<time>").append(iso(point.timeMs)).append("</time>")
+            if (point.speedMps != null) body.append("<extensions><dualsport:speed>").append(point.speedMps).append("</dualsport:speed></extensions>")
             body.append("</trkpt>\n")
         }
         body.append("    </trkseg>\n  </trk>\n</gpx>\n")
@@ -58,6 +61,7 @@ object GpxCodec {
                 lon = match.groupValues[2].toDouble(),
                 ele = ele.find(inner)?.groupValues?.get(1)?.toDoubleOrNull(),
                 timeMs = time.find(inner)?.groupValues?.get(1)?.let { parseIso(it) },
+                speedMps = speed.find(inner)?.groupValues?.get(1)?.toFloatOrNull(),
             )
         }.toList()
         return GpxTrack(trackName, trackColor, points, trackNotes)

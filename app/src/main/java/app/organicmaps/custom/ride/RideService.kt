@@ -66,6 +66,8 @@ class RideService : Service(), LocationListener {
             bearingDeg = if (location.hasBearing()) location.bearing else RideBus.latest?.bearingDeg ?: 0f,
             speedMps = if (location.hasSpeed()) location.speed else 0f,
             timeMs = System.currentTimeMillis(),
+            ele = if (location.hasAltitude()) location.altitude else null,
+            fixTimeMs = if (location.time > 0L) location.time else System.currentTimeMillis(),
         )
         RideBus.publish(fix)
         if (recorder.onFix(fix)) {

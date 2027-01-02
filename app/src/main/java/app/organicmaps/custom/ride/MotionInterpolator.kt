@@ -11,6 +11,8 @@ data class Fix(
     val bearingDeg: Float,
     val speedMps: Float,
     val timeMs: Long,
+    val ele: Double? = null,
+    val fixTimeMs: Long = timeMs,
 )
 
 /**

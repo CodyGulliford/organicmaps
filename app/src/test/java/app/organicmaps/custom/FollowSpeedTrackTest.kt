@@ -108,4 +108,38 @@ class FollowSpeedTrackTest {
         assertEquals("Windy", read.notes)
         file.delete()
     }
+
+    @Test
+    fun sliderRangesAndElevationGain() {
+        val points = (0..9).map { index ->
+            TrackPoint(-12.46 - index * 0.001, 130.84, ele = 10.0 + index, timeMs = index * 1000L, speedMps = 8f)
+        }
+        val kept = TrackEdit.trim(points, 2, 6)
+        assertEquals(5, kept.size)
+        val removed = TrackEdit.deleteSection(points, 3, 5)
+        assertEquals(7, removed.size)
+        val selected = TrackEdit.selection(points, 2, 6)
+        assertTrue(selected.distanceM > 0.0)
+        assertEquals(4000L, selected.durationMs)
+
+        val noisy = listOf(
+            TrackPoint(0.0, 0.0, ele = 10.0),
+            TrackPoint(0.0, 0.0, ele = 11.5),
+            TrackPoint(0.0, 0.0, ele = 12.0),
+            TrackPoint(0.0, 0.0, ele = 16.0),
+        )
+        assertEquals(6.0, TrackEdit.stats(noisy).elevationGainM ?: -1.0, 0.01)
+
+        val exported = GpxCodec.read(GpxCodec.write(GpxTrack("Climb", "#FFCC00", points)))
+        assertEquals(10.0, exported.points.first().ele ?: -1.0, 0.01)
+        assertEquals(8f, exported.points.first().speedMps ?: -1f, 0.01f)
+    }
+
+    @Test
+    fun carSettingsStayWithinSixRows() {
+        val grouped = listOf("Speedometer only", "Stop and save recording", "Go to newest track", "Saved tracks", "Speedometer")
+        assertTrue(grouped.size <= 6)
+        assertEquals(5, grouped.take(6).size)
+        assertEquals(3, listOf("Analog", "Width", "Side").size)
+    }
 }

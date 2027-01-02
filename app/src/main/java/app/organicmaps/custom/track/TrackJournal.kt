@@ -6,7 +6,7 @@ import java.io.File
 class TrackJournal(private val file: File) {
     fun append(point: TrackPoint) {
         file.parentFile?.mkdirs()
-        file.appendText("${point.lat},${point.lon},${point.ele ?: ""},${point.timeMs ?: ""}\n")
+        file.appendText("${point.lat},${point.lon},${point.ele ?: ""},${point.timeMs ?: ""},${point.speedMps ?: ""}\n")
     }
 
     fun read(): List<TrackPoint> {
@@ -19,6 +19,7 @@ class TrackJournal(private val file: File) {
                 lon = parts[1].toDouble(),
                 ele = parts.getOrNull(2)?.toDoubleOrNull(),
                 timeMs = parts.getOrNull(3)?.toLongOrNull(),
+                speedMps = parts.getOrNull(4)?.toFloatOrNull(),
             )
         }
     }
